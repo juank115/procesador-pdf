@@ -27,6 +27,11 @@ Aplicación de IA para que un analista haga preguntas en lenguaje natural sobre 
 | **D. Evidencia y límites** | La respuesta separa **hechos, hipótesis, información insuficiente y contradicciones**, cita sus fuentes (documento y sección, o cálculo) y marca cuando una causa no está demostrada. Un verificador comprueba que cada cifra salga de la evidencia. |
 | **E. Ingeniería y confiabilidad** | Código organizado por capas, manejo de errores (límite de uso, key inválida, timeouts, documentos dañados), key solo en variables de entorno, 55 pruebas automatizadas y CI. Acepta consultas nuevas: no hay respuestas fijas. |
 
+**Restricción «sin contratar servicios pagos» (sección 6 del enunciado).** La solución se puede ejecutar completa sin costo:
+- Por defecto el código solo usa modelos gratuitos de OpenRouter (`:free`) y un candado (`ALLOW_PAID_MODELS=false`) descarta cualquier modelo de pago.
+- Con el modelo gratuito por defecto, las 5 consultas del [benchmark](docs/benchmark_modelos.md) obtuvieron 17/17 en la rúbrica, con 0 USD de costo.
+- La demo publicada **puede** usar un modelo de pago opcional (GPT-5.6 Luna, unos USD 0,004 por consulta), configurado únicamente en los *Secrets* del despliegue, para tener respuestas más rápidas. No es necesario para reproducir la solución: al quitar esas tres líneas de configuración, la demo pasa a usar solo el modelo gratuito.
+
 Las **4 consultas de referencia** del enunciado están como ejemplos en la portada y se responden con los datos reales (ver *Lo que la app detecta en esos datos*).
 
 ## Datos de la prueba
