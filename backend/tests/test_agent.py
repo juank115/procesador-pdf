@@ -1,0 +1,78 @@
+import json
+
+import pytest
+
+from backend.app.analytics.tools import ToolContext
+from backend.app.llm.agent import AnalystAgent
+from backend.app.llm.client import AssistantMessage, LLMError
+from backend.app.retrieval.bm25 import DocumentIndex
+
+from .conftest import FakeLLM, final_reply, tool_reply
+
+COMPARE = {"metrica": "ventas_netas", "periodo_a": "T1-2026", "periodo_b": "T2-2026",
+           "agrupar_por": ["region"], "filtros": {"marca": "Brío"}}
+GOOD = {"resumen": "Norte tuvo la mayor caída: -20%, de 1.000 a 800.",
+        "hechos": [{"texto": "Norte pasó de 1.000 a 800 (-20%).", "fuentes": ["C1"]}],
+        "informacion_insuficiente": ["No hay datos de causalidad."]}
+
+
+@pytest.fixture
+def ctx(small_dataset):
+    return ToolContext(sales=small_dataset, index=DocumentIndex([]))
+
+
+def test_full_flow_uses_tools_and_verifies(ctx):
+    llm = FakeLLM([tool_reply("comparar_periodos", COMPARE), final_reply(GOOD)])
+    out = AnalystAgent(llm).answer("¿Qué región cayó más?", ctx)
+    assert out["verificacion"]["aprobada"] is True
+    assert out["respuesta"]["hechos"][0]["fuentes"] == ["C1"]
+    assert out["evidencia"][0]["id"] == "C1" and out["evidencia"][0]["citada"] is True
+    # el resultado de la herramienta llegó al LLM como mensaje "tool"
+    tool_msg = next(msg for msg in llm.calls[1] if msg["role"] == "tool")
+    assert json.loads(tool_msg["content"])["filas_ordenadas_de_mayor_caida_a_mayor_alza"][0]["region"] == "Norte"
+
+
+def test_invented_number_triggers_one_repair(ctx):
+    bad = {**GOOD, "resumen": "Norte cayó 37,5%."}
+    llm = FakeLLM([tool_reply("comparar_periodos", COMPARE), final_reply(bad), final_reply(GOOD)])
+    out = AnalystAgent(llm).answer("¿Qué región cayó más?", ctx)
+    assert "37,5" in llm.calls[2][-1]["content"]  # se le pidió corregir
+    assert out["verificacion"]["aprobada"] is True
+
+
+def test_persistent_invented_number_is_reported_not_hidden(ctx):
+    bad = {**GOOD, "resumen": "Norte cayó 37,5%."}
+    llm = FakeLLM([tool_reply("comparar_periodos", COMPARE), final_reply(bad), final_reply(bad)])
+    out = AnalystAgent(llm).answer("¿Qué región cayó más?", ctx)
+    assert out["verificacion"]["aprobada"] is False
+    assert out["verificacion"]["numeros_no_verificados"] == ["37,5"]
+
+
+def test_answer_without_tools_is_nudged(ctx):
+    llm = FakeLLM([final_reply(GOOD), tool_reply("comparar_periodos", COMPARE), final_reply(GOOD)])
+    AnalystAgent(llm).answer("pregunta", ctx)
+    assert "herramientas" in llm.calls[1][-1]["content"]
+
+
+def test_tool_errors_are_returned_to_the_model(ctx):
+    llm = FakeLLM([tool_reply("agregar", {"metrica": "ventas_netas", "filtros": {"region": "Marte"}}),
+                   tool_reply("comparar_periodos", COMPARE, "call_2"), final_reply(GOOD)])
+    out = AnalystAgent(llm).answer("pregunta", ctx)
+    error_msg = next(msg for msg in llm.calls[1] if msg["role"] == "tool")
+    assert "Valores válidos" in json.loads(error_msg["content"])["error"]
+    assert out["traza"][0]["ok"] is False
+
+
+def test_invalid_json_twice_raises(ctx):
+    junk = AssistantMessage(content="no sé")
+    llm = FakeLLM([tool_reply("comparar_periodos", COMPARE), junk, junk])
+    with pytest.raises(LLMError):
+        AnalystAgent(llm).answer("pregunta", ctx)
+
+
+def test_hallucinated_sources_are_removed(ctx):
+    payload = {**GOOD, "hechos": [{"texto": "Norte pasó de 1.000 a 800.", "fuentes": ["C1", "D42"]}]}
+    llm = FakeLLM([tool_reply("comparar_periodos", COMPARE), final_reply(payload)])
+    out = AnalystAgent(llm).answer("pregunta", ctx)
+    assert out["respuesta"]["hechos"][0]["fuentes"] == ["C1"]
+    assert out["verificacion"]["fuentes_invalidas"] == ["D42"]

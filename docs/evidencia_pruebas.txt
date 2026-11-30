@@ -1,0 +1,57 @@
+# Ejecución de pruebas — 2026-11-30 09:18
+============================= test session starts ==============================
+platform darwin -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /Users/juank/Desktop/Prueba tecnica/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /Users/juank/Desktop/Prueba tecnica
+configfile: pytest.ini
+testpaths: backend/tests
+plugins: anyio-4.16.0
+collecting ... collected 45 items
+
+backend/tests/test_agent.py::test_full_flow_uses_tools_and_verifies PASSED [  2%]
+backend/tests/test_agent.py::test_invented_number_triggers_one_repair PASSED [  4%]
+backend/tests/test_agent.py::test_persistent_invented_number_is_reported_not_hidden PASSED [  6%]
+backend/tests/test_agent.py::test_answer_without_tools_is_nudged PASSED  [  8%]
+backend/tests/test_agent.py::test_tool_errors_are_returned_to_the_model PASSED [ 11%]
+backend/tests/test_agent.py::test_invalid_json_twice_raises PASSED       [ 13%]
+backend/tests/test_agent.py::test_hallucinated_sources_are_removed PASSED [ 15%]
+backend/tests/test_api.py::test_health_and_sources PASSED                [ 17%]
+backend/tests/test_api.py::test_ask_end_to_end_with_fake_llm PASSED      [ 20%]
+backend/tests/test_api.py::test_validation_errors PASSED                 [ 22%]
+backend/tests/test_api.py::test_missing_api_key_returns_503 PASSED       [ 24%]
+backend/tests/test_api.py::test_llm_errors_are_mapped PASSED             [ 26%]
+backend/tests/test_api.py::test_rate_limit PASSED                        [ 28%]
+backend/tests/test_api.py::test_paid_models_blocked_by_default PASSED    [ 31%]
+backend/tests/test_csv_loader.py::test_cleaning_counts PASSED            [ 33%]
+backend/tests/test_csv_loader.py::test_normalizes_categories_and_dates PASSED [ 35%]
+backend/tests/test_csv_loader.py::test_recomputes_missing_net_sales PASSED [ 37%]
+backend/tests/test_csv_loader.py::test_missing_required_column PASSED    [ 40%]
+backend/tests/test_csv_loader.py::test_missing_file PASSED               [ 42%]
+backend/tests/test_documents_retrieval.py::test_load_documents_with_locations_and_errors PASSED [ 44%]
+backend/tests/test_documents_retrieval.py::test_bm25_ranks_relevant_chunk_first PASSED [ 46%]
+backend/tests/test_documents_retrieval.py::test_tokenize_ignores_accents_and_stopwords PASSED [ 48%]
+backend/tests/test_guardrails.py::test_extract_numbers_formats[265.311.750-265311750] PASSED [ 51%]
+backend/tests/test_guardrails.py::test_extract_numbers_formats[265,311,750-265311750] PASSED [ 53%]
+backend/tests/test_guardrails.py::test_extract_numbers_formats[-23,1%--23.1] PASSED [ 55%]
+backend/tests/test_guardrails.py::test_extract_numbers_formats[23.11-23.11] PASSED [ 57%]
+backend/tests/test_guardrails.py::test_extract_numbers_formats[265,3 millones-265.3] PASSED [ 60%]
+backend/tests/test_guardrails.py::test_extract_numbers_formats[1.234,5-1234.5] PASSED [ 62%]
+backend/tests/test_guardrails.py::test_ignores_identifiers_like_t1_or_c3 PASSED [ 64%]
+backend/tests/test_guardrails.py::test_verified_numbers_pass_with_rounding_and_scale PASSED [ 66%]
+backend/tests/test_guardrails.py::test_detects_invented_number PASSED    [ 68%]
+backend/tests/test_guardrails.py::test_detects_invalid_source_ids PASSED [ 71%]
+backend/tests/test_guardrails.py::test_parse_answer_tolerates_fences_and_rejects_garbage PASSED [ 73%]
+backend/tests/test_metrics.py::test_compare_periods_by_region_hand_computed PASSED [ 75%]
+backend/tests/test_metrics.py::test_aggregate_price_and_grouping PASSED  [ 77%]
+backend/tests/test_metrics.py::test_percentage_metrics_report_points_not_pct PASSED [ 80%]
+backend/tests/test_metrics.py::test_parse_period[T1-2026-expected0] PASSED [ 82%]
+backend/tests/test_metrics.py::test_parse_period[2026Q2-expected1] PASSED [ 84%]
+backend/tests/test_metrics.py::test_parse_period[q1 2026-expected2] PASSED [ 86%]
+backend/tests/test_metrics.py::test_parse_period[S1-2026-expected3] PASSED [ 88%]
+backend/tests/test_metrics.py::test_parse_period[2026-03-expected4] PASSED [ 91%]
+backend/tests/test_metrics.py::test_parse_period[2026-expected5] PASSED  [ 93%]
+backend/tests/test_metrics.py::test_invalid_inputs_give_actionable_errors PASSED [ 95%]
+backend/tests/test_metrics.py::test_pct_change_edge_cases PASSED         [ 97%]
+backend/tests/test_metrics.py::test_promo_association_flags_limitations PASSED [100%]
+
+============================== 45 passed in 0.34s ==============================

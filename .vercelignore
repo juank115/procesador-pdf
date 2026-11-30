@@ -1,0 +1,10 @@
+.env
+.env.*
+env
+.venv
+**/node_modules
+frontend/dist
+Enunciado_Prueba_Desarrollo_IA_Editable.pdf
+backend/tests
+docs
+scripts
