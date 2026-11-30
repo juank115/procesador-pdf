@@ -30,6 +30,7 @@ EVENT_ICONS = {"pensando": "◌", "herramienta": "→", "verificando": "✓", "c
 st.set_page_config(page_title="Analista Brío", page_icon="📊", layout="centered",
                    initial_sidebar_state="collapsed")
 st.html(render.css())
+st.html(render.watermark())
 
 
 @st.cache_resource(show_spinner="Cargando ventas y documentos…")

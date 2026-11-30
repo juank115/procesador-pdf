@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import html
 import re
 from pathlib import Path
@@ -9,6 +10,7 @@ from pathlib import Path
 import pandas as pd
 
 CSS_PATH = Path(__file__).with_name("styles.css")
+WATERMARK_PATH = Path(__file__).with_name("assets") / "quala.svg"
 
 
 CONFIDENCE = {"alto": "Confianza alta", "medio": "Confianza media", "bajo": "Confianza baja"}
@@ -20,6 +22,15 @@ def esc(text: object) -> str:
 
 def css() -> str:
     return f"<style>{CSS_PATH.read_text(encoding='utf-8')}</style>"
+
+
+def watermark() -> str:
+    """Logo de Quala como marca de agua de fondo, grande y translúcido (solo decorativo)."""
+    if not WATERMARK_PATH.exists():
+        return ""
+    data = base64.b64encode(WATERMARK_PATH.read_bytes()).decode()
+    return (f'<div class="dh-watermark" aria-hidden="true" '
+            f'style="background-image:url(data:image/svg+xml;base64,{data})"></div>')
 
 
 def anchor(turn_id: str, evidence_id: str) -> str:
