@@ -1,0 +1,15 @@
+# Enunciado de la prueba (no se publica)
+Enunciado_Prueba_Desarrollo_IA_Editable.pdf
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Credenciales
+.env
+
+# macOS
+.DS_Store
