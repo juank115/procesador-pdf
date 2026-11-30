@@ -24,7 +24,7 @@ Pregunta ─▶ Agente LLM (OpenRouter, modelos :free, tool-calling)
 
 **El LLM no calcula.** Todas las cifras salen de funciones deterministas sobre pandas. Un verificador automático revisa que cada número escrito por el modelo aparezca en algún resultado de herramienta. Si encuentra una cifra inventada, le pide una corrección al modelo; si la cifra persiste, la marca en la interfaz.
 
-La interfaz (Streamlit con estilo Apple) muestra el **progreso real** del agente: qué cálculo hace y qué busca en los documentos. Las fuentes aparecen como chips (`C1`, `D4`) que, al pasar el cursor, abren la cita o el cálculo. Cada respuesta incluye su evidencia completa, con fórmula, filtros y tabla.
+La interfaz (Streamlit con un diseño editorial propio: wordmark gigante, reglas tipo papel rayado y efectos de scroll en CSS) muestra el **progreso real** del agente: qué cálculo hace y qué busca en los documentos. Las fuentes aparecen como enlaces (`C1↗`, `D4↗`) que, al pasar el cursor, abren la cita o el cálculo. Cada respuesta incluye su evidencia completa, con fórmula, filtros y tabla.
 
 ## Requisitos
 
@@ -85,8 +85,8 @@ La key **solo** vive en Secrets o en `.env` local, que está ignorado por git. N
 
 ```
 streamlit_app.py              interfaz (entrada de Streamlit)
-ui/                           estilos Apple (CSS) y renderizado HTML escapado
-.streamlit/config.toml        tema claro/oscuro, fuente del sistema
+ui/                           estilos (CSS propio) y renderizado HTML escapado
+.streamlit/config.toml        tema (blanco/negro, sin bordes redondeados)
 backend/app/
   config.py                   configuración por variables de entorno (pydantic-settings)
   service.py                  fachada que usa la interfaz: ask(pregunta, on_event)

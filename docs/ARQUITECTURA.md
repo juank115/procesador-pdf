@@ -9,7 +9,7 @@ Que un analista pregunte en lenguaje natural por el desempeño de Brío y obteng
 ```
 ┌───────────────────────────────────┐   ask(pregunta, on_event)   ┌──────────────────────────────────────────┐
 │ Streamlit (streamlit_app.py)      │ ──────────────────────────▶ │ backend/app/service.py                   │
-│  · estilo Apple (ui/styles.css)   │ ◀── eventos de progreso ─── │  AnalystAgent (bucle de tool-calling)    │
+│  · estilo editorial (styles.css)  │ ◀── eventos de progreso ─── │  AnalystAgent (bucle de tool-calling)    │
 │  · tarjeta de respuesta + chips   │ ◀── respuesta + evidencia ─ │   ├─▶ OpenRouter (LLM :free + fallback)  │
 │  · evidencia (fórmula + tablas)   │                             │   ├─▶ ToolContext                        │
 │  · sidebar: calidad de datos      │                             │   │     ├─ metrics.py (pandas)  → C1…   │
@@ -51,7 +51,7 @@ Todo corre en un solo proceso Python. La interfaz solo conoce `service.ask()`, q
 | **Modelo por defecto `nvidia/nemotron-3.5-super-vl:free`** | Nemotron Ultra, Gemma 4 | Medido con `scripts/benchmark_models.py`: 11/11 en la rúbrica de las consultas de referencia, entre 7 y 37 s. Nemotron Ultra fue igual de preciso pero hasta 6 veces más lento, y Gemma estaba saturado. Ver `docs/benchmark_modelos.md`. |
 | **Candado de modelos pagos** | — | Si se configura un modelo sin `:free`, el cliente lo descarta salvo que `ALLOW_PAID_MODELS=true`. Evita gastos accidentales. |
 | **Verificador numérico posterior** | Confiar en el prompt | El prompt reduce las alucinaciones pero no las elimina. El verificador las detecta. |
-| **Streamlit con CSS propio (estilo Apple)** | FastAPI + React (se construyó una primera versión) | Un solo lenguaje y un solo proceso. Hay menos piezas que mantener y es más fácil de explicar y reproducir, que es lo que pide la prueba ("sencilla, reproducible y confiable"). El estilo se logra con CSS sobre los componentes de Streamlit y HTML propio, siempre escapado. Se pierden las interacciones con física real (springs, arrastre con momentum), que requieren JavaScript. |
+| **Streamlit con CSS propio (estilo editorial)** | FastAPI + React (se construyó una primera versión) | Un solo lenguaje y un solo proceso. Hay menos piezas que mantener y es más fácil de explicar y reproducir, que es lo que pide la prueba ("sencilla, reproducible y confiable"). El estilo se logra con CSS sobre los componentes de Streamlit y HTML propio, siempre escapado. Se pierden las interacciones con física real (springs, arrastre con momentum), que requieren JavaScript. |
 | **Datos mockup reproducibles** | PDFs públicos de internet | Ningún documento público trata de Brío. Los datos generados con semilla fija permiten plantar inconsistencias y contradicciones conocidas, y así **probar** que la app las detecta. |
 
 ## Tratamiento de inconsistencias de datos
@@ -69,15 +69,16 @@ Lo implementa `backend/app/ingestion/csv_loader.py`. Cada tratamiento se informa
 
 ## Diseño de la interfaz
 
-Sigue la skill *apple-design* (destilada de WWDC *Designing Fluid Interfaces*), adaptada a lo que Streamlit permite:
+El lenguaje visual es editorial y está inspirado en dirtyhands.space. Todo el CSS es propio; las tipografías comerciales del sitio (CoFo) se reemplazaron por equivalentes libres de Google Fonts (*Instrument Serif* e *Inter Tight*).
 
-- Fuente del sistema (SF Pro en Apple), con tracking negativo en titulares e interlineado ajustado según el tamaño. Tema claro y oscuro con `[theme.light]`/`[theme.dark]`.
-- Materiales translúcidos (`backdrop-filter: blur() saturate()`) en el header fijo, la barra de pregunta flotante y el sidebar. El sidebar usa un material más pesado porque es una región estructural.
-- Feedback inmediato al presionar (`scale(0.97)` en 100 ms) en sugerencias, botones y chips.
-- **Fuentes ancladas a su origen:** cada chip `C1`/`D4` abre un popover que crece desde el propio chip, con la cita o el cálculo.
-- **Progreso real**, no simulado: `st.status` muestra cada herramienta que el agente ejecuta y la verificación final.
-- Entradas con curva tipo spring críticamente amortiguado (`cubic-bezier(0.22, 1, 0.36, 1)`).
-- Respeta `prefers-reduced-motion` (cambia a fundidos), `prefers-reduced-transparency` (fondos sólidos) y `prefers-contrast`.
+- **Blanco y negro puros** con reglas grises de 1 px (`#d9d9d9`) a modo de papel rayado, numeración `01/02` en gris, cajas con borde negro y sin sombras ni esquinas redondeadas. El rosa `#ff0050` se reserva para contradicciones y alertas.
+- **Wordmark gigante** "ANALISTA BRÍO" en serif condensada, dimensionado con unidades de contenedor (`cqw`) para llenar el ancho. Se revela letra por letra.
+- **Mosaicos gris cálido** con los 4 indicadores clave, calculados con las mismas funciones pandas que usa el agente. Entran desplegándose en 3D, se curvan al pasar el cursor y se doblan como papel al salir de la pantalla con scroll (`animation-timeline: view()`, CSS puro).
+- **Líneas en escalera** que se dibujan con el scroll; las sugerencias son filas numeradas con "↗" que se desplazan al pasar el cursor.
+- Preguntas en serif grande y respuestas en secciones numeradas (hechos, contradicciones, hipótesis, información insuficiente) con ítems `01, 02…`.
+- Fuentes como enlaces subrayados con "↗" que abren un popover anclado, con la cita o el cálculo.
+- **Progreso real** del agente con `st.status`.
+- Respeta `prefers-reduced-motion` (desactiva animaciones) y `prefers-reduced-transparency`. Las animaciones de scroll son mejora progresiva: en navegadores sin soporte, el contenido se ve estático.
 
 ## Seguridad y confiabilidad
 

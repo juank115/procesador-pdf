@@ -1,4 +1,4 @@
-"""Analista Brío — interfaz Streamlit con estilo Apple.
+"""Analista Brío — interfaz Streamlit con diseño editorial.
 
 Ejecutar:  streamlit run streamlit_app.py
 """
@@ -69,6 +69,35 @@ with st.sidebar:
         st.warning(f"No se pudo leer: {err}")
     st.caption(f"Modelo: {', '.join(settings.models) or '—'}")
 
+@st.cache_data(show_spinner=False)
+def hero_kpis() -> list[tuple[str, str]]:
+    """Indicadores del hero: calculados con las mismas funciones deterministas que usa el agente."""
+    df = knowledge().sales.df
+    quarters = m.dataset_overview(df)["trimestres"]
+    if len(quarters) < 2:
+        return []
+    a, b = quarters[-2], quarters[-1]
+
+    def pct(v: float | None) -> str:
+        return "—" if v is None else f"{v:+.1f}%".replace(".", ",").replace("-", "−")
+
+    def worst(group: str) -> tuple[str, float | None]:
+        rows = m.compare_periods(df, "ventas_netas", a, b, {"marca": "Brío"}, [group])[
+            "filas_ordenadas_de_mayor_caida_a_mayor_alza"]
+        return (rows[0][group], rows[0]["variacion_pct"]) if rows else ("—", None)
+
+    total = m.compare_periods(df, "ventas_netas", a, b, {"marca": "Brío"})["total"]["variacion_pct"]
+    region, rv = worst("region")
+    canal, cv = worst("canal")
+    excluded = knowledge().sales.quality_report()["filas_excluidas"]
+    return [
+        (pct(total), f"Ventas netas de Brío, {a} → {b}"),
+        (pct(rv), f"{region}: región con mayor caída"),
+        (pct(cv), f"{canal}: canal con mayor caída"),
+        (f"{excluded}", "Registros excluidos por calidad de datos"),
+    ]
+
+
 # ------------------------------------------------------------------------------------ estado
 if "turns" not in st.session_state:
     st.session_state.turns = []
@@ -122,12 +151,11 @@ def run_question(question: str) -> None:
 
 # ------------------------------------------------------------------------------------ página
 if not turns and "pending" not in st.session_state:
-    st.html(render.hero())
+    st.html(render.hero(hero_kpis()))
     if not settings.llm_configured:
         st.warning("Falta configurar OPENROUTER_API_KEY (en .env o en los Secrets del despliegue).")
-    cols = st.columns(2)
     for i, (kind, text) in enumerate(SUGGESTIONS):
-        if cols[i % 2].button(f"**{kind}**\n\n{text}", key=f"sug_{i}", width="stretch"):
+        if st.button(f"**{i + 1:02d} — {kind}**\n\n{text}", key=f"sug_{i}", width="stretch"):
             st.session_state.pending = text
             st.rerun()
 
