@@ -155,6 +155,12 @@ def run_question(question: str) -> None:
 
 
 # ------------------------------------------------------------------------------------ página
+# La barra de pregunta se dibuja siempre abajo; se lee primero para no mostrar la portada si ya hay pregunta.
+typed = st.chat_input("Escribe tu pregunta, por ejemplo: ¿cómo le fue a Brío en el canal moderno?",
+                      max_chars=settings.max_question_chars)
+if typed:
+    st.session_state.pending = typed
+
 if not turns and "pending" not in st.session_state:
     st.html(render.hero())
     if not settings.llm_configured:
@@ -174,8 +180,6 @@ elif turns:
 for turn in list(turns):
     render_turn(turn)
 
-typed = st.chat_input("Escribe tu pregunta, por ejemplo: ¿cómo le fue a Brío en el canal moderno?",
-                      max_chars=settings.max_question_chars)
-pending = typed or st.session_state.pop("pending", None)
+pending = st.session_state.pop("pending", None)
 if pending:
     run_question(pending)
