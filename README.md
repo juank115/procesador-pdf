@@ -76,7 +76,12 @@ GitHub Actions ejecuta las pruebas en cada push.
 3. En **Advanced settings**, elige Python 3.12 y en **Secrets** pega:
    ```toml
    OPENROUTER_API_KEY = "tu-key"
+   # Opcional: modelo más rápido para la demo (pago, ~USD 0,003 por consulta) con respaldo gratuito
+   OPENROUTER_MODEL = "openai/gpt-5.6-luna"
+   OPENROUTER_FALLBACK_MODELS = "nvidia/nemotron-3.5-super-vl:free"
+   ALLOW_PAID_MODELS = "true"
    ```
+   Sin las tres líneas opcionales, la app usa solo modelos gratuitos.
 4. Pulsa **Deploy**. Streamlit expone los secrets de primer nivel como variables de entorno, así que la configuración no cambia.
 
 La key **solo** vive en Secrets o en `.env` local, que está ignorado por git. Nunca se envía al navegador.
