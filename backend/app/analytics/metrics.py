@@ -37,6 +37,16 @@ METRICS: dict[str, Metric] = {
     "registros": Metric("Cantidad de registros", "conteo de filas", "filas"),
 }
 
+# Nombres legibles para la interfaz
+METRIC_LABELS = {
+    "ventas_netas": "ventas netas", "ventas_brutas": "ventas brutas", "unidades": "unidades vendidas",
+    "precio_promedio": "precio promedio", "descuento_promedio_pct": "descuento promedio",
+    "distribucion_numerica": "distribución en tiendas",
+    "frecuencia_promo_competencia_pct": "promociones de la competencia", "registros": "registros",
+}
+DIMENSION_LABELS = {"marca": "marca", "region": "región", "canal": "canal", "sku": "producto", "anio": "año",
+                    "semestre": "semestre", "trimestre": "trimestre", "mes": "mes"}
+
 DIMENSIONS = ["marca", "region", "canal", "sku", "anio", "semestre", "trimestre", "mes"]
 FILTERABLE = ["marca", "region", "canal", "sku"]
 

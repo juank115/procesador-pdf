@@ -21,27 +21,29 @@ EventCallback = Callable[[str, str], None]
 
 
 def describe_tool(name: str, arguments: str) -> str:
-    """Descripción legible de una llamada a herramienta, para mostrar el progreso en la UI."""
+    """Descripción en lenguaje simple de una llamada a herramienta, para mostrar el progreso en la UI."""
     try:
         a = json.loads(arguments) if arguments else {}
     except json.JSONDecodeError:
         a = {}
     if not isinstance(a, dict):
         a = {}
+    metric = m.METRIC_LABELS.get(a.get("metrica", ""), a.get("metrica", "los datos"))
     if name == "comparar_periodos":
-        grupo = f" por {', '.join(a.get('agrupar_por') or [])}" if a.get("agrupar_por") else ""
-        return f"Comparando {a.get('metrica', '')} {a.get('periodo_a', '')} vs {a.get('periodo_b', '')}{grupo}"
+        groups = ", ".join(m.DIMENSION_LABELS.get(g, g) for g in a.get("agrupar_por") or [])
+        return (f"Comparando {metric} entre {a.get('periodo_a', '')} y {a.get('periodo_b', '')}"
+                + (f" por {groups}" if groups else ""))
     if name == "agregar":
-        return f"Calculando {a.get('metrica', '')}" + (f" en {a['periodo']}" if a.get("periodo") else "")
+        return f"Calculando {metric}" + (f" en {a['periodo']}" if a.get("periodo") else "")
     if name == "tendencia":
-        return f"Tendencia de {a.get('metrica', '')} por {a.get('granularidad', 'mes')}"
+        return f"Revisando la evolución de {metric}"
     if name == "asociacion_promociones_competencia":
-        return "Analizando promociones de la competencia vs ventas por región"
+        return "Revisando si las promociones de la competencia coinciden con la caída"
     if name == "buscar_documentos":
-        return f"Buscando en documentos: «{a.get('consulta', '')}»"
+        return f"Buscando en los documentos: «{a.get('consulta', '')}»"
     if name == "reporte_calidad_datos":
         return "Revisando la calidad de los datos"
-    return f"Ejecutando {name}"
+    return "Consultando los datos"
 
 
 class AnalystAgent:
@@ -105,13 +107,13 @@ class AnalystAgent:
                 messages += [reply.to_message(), {"role": "user", "content": prompts.REQUIRE_JSON}]
                 continue
 
-            emit("verificando", "Verificando que cada cifra exista en la evidencia")
+            emit("verificando", "Comprobando que cada cifra de la respuesta salga de los datos")
             evidence = {k: v.to_dict() for k, v in ctx.evidence.items()}
             verification = verify_answer(parsed, evidence)
             final = parsed
             if verification.numeros_no_verificados and not repaired:
                 repaired = True
-                emit("corrigiendo", f"Cifras sin respaldo: {', '.join(verification.numeros_no_verificados)}; pidiendo corrección")
+                emit("corrigiendo", "Corrigiendo cifras que no se pudieron comprobar")
                 messages += [reply.to_message(),
                              {"role": "user", "content": prompts.repair_numbers(verification.numeros_no_verificados)}]
                 continue

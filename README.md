@@ -24,7 +24,7 @@ Pregunta ─▶ Agente LLM (OpenRouter, modelos :free, tool-calling)
 
 **El LLM no calcula.** Todas las cifras salen de funciones deterministas sobre pandas. Un verificador automático revisa que cada número escrito por el modelo aparezca en algún resultado de herramienta. Si encuentra una cifra inventada, le pide una corrección al modelo; si la cifra persiste, la marca en la interfaz.
 
-La interfaz (Streamlit con un diseño editorial propio: wordmark gigante, reglas tipo papel rayado y efectos de scroll en CSS) muestra el **progreso real** del agente: qué cálculo hace y qué busca en los documentos. Las fuentes aparecen como enlaces (`C1↗`, `D4↗`) que, al pasar el cursor, abren la cita o el cálculo. Cada respuesta incluye su evidencia completa, con fórmula, filtros y tabla.
+La interfaz (Streamlit, pensada para usuarios no técnicos y con un código de colores: verde comprobado, rojo contradicción, ámbar hipótesis, gris sin evidencia) muestra el **progreso real** del agente: qué cálculo hace y qué busca en los documentos. Las fuentes aparecen con nombre legible ("Reporte comercial", "Cálculo 3") y, al pasar el cursor, muestran la cita o el cálculo. Cada respuesta incluye su evidencia completa, con fórmula, filtros y tabla.
 
 ## Requisitos
 

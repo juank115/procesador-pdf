@@ -69,17 +69,25 @@ Lo implementa `backend/app/ingestion/csv_loader.py`. Cada tratamiento se informa
 
 ## Diseño de la interfaz
 
-El lenguaje visual es editorial y está inspirado en dirtyhands.space. Todo el CSS es propio; las tipografías comerciales del sitio (CoFo) se reemplazaron por equivalentes libres de Google Fonts (*Instrument Serif* e *Inter Tight*).
+La prioridad es que un analista sin conocimientos técnicos entienda la respuesta de un vistazo:
 
-- **Blanco y negro puros** con reglas grises de 1 px (`#d9d9d9`) a modo de papel rayado, numeración `01/02` en gris, cajas con borde negro y sin sombras ni esquinas redondeadas. El rosa `#ff0050` se reserva para contradicciones y alertas.
-- **Wordmark gigante** "ANALISTA BRÍO" en serif condensada, dimensionado con unidades de contenedor (`cqw`) para llenar el ancho. Se revela letra por letra.
-- **Mosaicos gris cálido** con los 4 indicadores clave, calculados con las mismas funciones pandas que usa el agente. Entran desplegándose en 3D, se curvan al pasar el cursor y se doblan como papel al salir de la pantalla con scroll (`animation-timeline: view()`, CSS puro).
-- **Líneas en escalera** que se dibujan con el scroll; las sugerencias son filas numeradas con "↗" que se desplazan al pasar el cursor.
-- Preguntas en serif grande y respuestas en secciones numeradas (hechos, contradicciones, hipótesis, información insuficiente) con ítems `01, 02…`.
-- Fuentes como enlaces subrayados con "↗" que abren un popover anclado, con la cita o el cálculo.
-- **Progreso real** del agente con `st.status`.
-- Logo de Quala como marca de agua de fondo, grande y translúcida (7% de opacidad), sin interferir con la lectura.
-- Respeta `prefers-reduced-motion` (desactiva animaciones) y `prefers-reduced-transparency`. Las animaciones de scroll son mejora progresiva: en navegadores sin soporte, el contenido se ve estático.
+- **Portada corta:** una pregunta guía ("¿Qué quieres saber sobre Brío?"), 4 ejemplos de las consultas de referencia, un resumen rápido de los datos y una leyenda de colores.
+- **Código de colores constante:**
+  - verde: comprobado con los datos;
+  - rojo: contradicción entre fuentes, o caída en los indicadores;
+  - ámbar: posible explicación sin confirmar;
+  - gris: no se puede concluir.
+- **Lenguaje simple:**
+  - secciones como "Lo que muestran los datos" o "Lo que no se puede concluir";
+  - fuentes con nombre legible ("Reporte comercial", "Cálculo 3") que al pasar el cursor muestran la cita o el cálculo;
+  - progreso en vivo descrito en palabras ("Comparando ventas netas entre T1-2026 y T2-2026 por región").
+- **Confianza visible:** "✓ 27 cifras verificadas contra los datos" en verde, o una alerta ámbar si alguna cifra no se pudo comprobar.
+- **Menos ruido:**
+  - el header solo indica si la app está lista;
+  - la evidencia completa (fórmula, filtros, tabla) queda en un desplegable;
+  - un botón permite "Empezar de nuevo".
+- Logo de Quala como marca de agua de fondo, translúcida. Tipografías libres (Instrument Serif e Inter Tight) y azul Quala para las acciones.
+- Respeta `prefers-reduced-motion` y `prefers-reduced-transparency`.
 
 ## Seguridad y confiabilidad
 

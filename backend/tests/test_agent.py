@@ -84,7 +84,7 @@ def test_progress_events_are_emitted_and_failures_ignored(ctx):
     AnalystAgent(llm).answer("pregunta", ctx, on_event=lambda kind, detail: events.append((kind, detail)))
     kinds = [k for k, _ in events]
     assert "herramienta" in kinds and "verificando" in kinds
-    assert any("Comparando ventas_netas T1-2026 vs T2-2026 por region" in d for _, d in events)
+    assert any("Comparando ventas netas entre T1-2026 y T2-2026 por región" in d for _, d in events)
 
     def broken(*_):
         raise RuntimeError("UI caída")

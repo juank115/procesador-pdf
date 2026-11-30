@@ -129,13 +129,17 @@ class ToolContext:
         if name == "comparar_periodos":
             res = m.compare_periods(self.df, a["metrica"], a["periodo_a"], a["periodo_b"],
                                     a.get("filtros"), a.get("agrupar_por"))
-            titulo = f"{a['metrica']}: {a['periodo_a']} vs {a['periodo_b']}"
+            grupo = ", ".join(m.DIMENSION_LABELS.get(g, g) for g in a.get("agrupar_por") or [])
+            titulo = (f"{m.METRIC_LABELS.get(a['metrica'], a['metrica']).capitalize()}: "
+                      f"{a['periodo_a']} vs {a['periodo_b']}" + (f" por {grupo}" if grupo else ""))
         elif name == "agregar":
             res = m.aggregate(self.df, a["metrica"], a.get("filtros"), a.get("periodo"), a.get("agrupar_por"))
-            titulo = f"{a['metrica']}" + (f" en {a['periodo']}" if a.get("periodo") else "")
+            titulo = m.METRIC_LABELS.get(a["metrica"], a["metrica"]).capitalize() + (
+                f" en {a['periodo']}" if a.get("periodo") else "")
         elif name == "tendencia":
             res = m.trend(self.df, a["metrica"], a.get("granularidad", "mes"), a.get("filtros"))
-            titulo = f"Tendencia de {a['metrica']} por {a.get('granularidad', 'mes')}"
+            titulo = (f"Evolución de {m.METRIC_LABELS.get(a['metrica'], a['metrica'])} por "
+                      f"{m.DIMENSION_LABELS.get(a.get('granularidad', 'mes'), 'mes')}")
         elif name == "asociacion_promociones_competencia":
             res = m.promo_association(self.df, a["periodo_a"], a["periodo_b"], a.get("marca") or "Brío")
             titulo = f"Promociones de la competencia vs ventas ({a['periodo_a']} → {a['periodo_b']})"

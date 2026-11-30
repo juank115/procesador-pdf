@@ -12,8 +12,15 @@ import pandas as pd
 CSS_PATH = Path(__file__).with_name("styles.css")
 WATERMARK_PATH = Path(__file__).with_name("assets") / "quala.svg"
 
+CONFIDENCE = {"alto": "alta", "medio": "media", "bajo": "baja"}
 
-CONFIDENCE = {"alto": "Confianza alta", "medio": "Confianza media", "bajo": "Confianza baja"}
+# Nombres legibles de los documentos (si llega uno nuevo, se usa su nombre de archivo limpio)
+DOC_NAMES = {
+    "investigacion_consumidor": "Investigación de consumidor",
+    "observaciones_pdv": "Visitas a puntos de venta",
+    "reporte_comercial": "Reporte comercial",
+    "resumen_mercado": "Resumen de mercado",
+}
 
 
 def esc(text: object) -> str:
@@ -37,88 +44,124 @@ def anchor(turn_id: str, evidence_id: str) -> str:
     return f"ev-{re.sub(r'[^a-zA-Z0-9_-]', '', turn_id)}-{re.sub(r'[^A-Z0-9]', '', evidence_id)}"
 
 
-def _num(i: int) -> str:
-    return f"{i:02d}"
+def doc_name(filename: str) -> str:
+    stem = Path(str(filename)).stem
+    return DOC_NAMES.get(stem, stem.replace("_", " ").capitalize())
 
 
-def header(model: str, rows: int, docs: int, ok: bool) -> str:
-    status = f"{esc(model.split('/')[-1])} · {rows:,} registros · {docs} fragmentos".replace(",", ".")
-    left = '<span class="dh-dash"></span><span class="dh-muted">Analista Brío</span>'
+def source_label(ev: dict | None, evidence_id: str) -> str:
+    """Etiqueta comprensible de una fuente: nombre del documento o 'Cálculo N'."""
+    if ev and ev["tipo"] == "documento":
+        return doc_name(ev["contenido"].get("archivo", ""))
+    if ev and ev["tipo"] == "calidad":
+        return "Calidad de datos"
+    return f"Cálculo {evidence_id[1:]}" if evidence_id[1:].isdigit() else evidence_id
+
+
+# ------------------------------------------------------------------------------- estructura
+
+def header(ok: bool) -> str:
+    status = ('<span class="dh-dot"></span>Listo para responder' if ok
+              else '<span class="dh-dot bad"></span>Falta configurar la API key')
     return (
-        f'<header class="dh-header"><div class="dh-h-left">{left}</div>'
-        '<div class="dh-h-center">Análisis comercial con IA</div>'
-        f'<div class="dh-h-right"><span class="dh-dot{"" if ok else " bad"}"></span>'
-        f'{status if ok else "Falta OPENROUTER_API_KEY"}<span class="dh-tag">Prueba técnica ↗</span></div></header>'
+        '<header class="dh-header"><div class="dh-h-left"><span class="dh-dash"></span>'
+        '<span>Analista Brío</span></div>'
+        '<div class="dh-h-center">Preguntas sobre las ventas de Brío, respondidas con evidencia</div>'
+        f'<div class="dh-h-right">{status}</div></header>'
     )
 
 
-def hero(kpis: list[tuple[str, str]]) -> str:
-    """Mosaicos con indicadores (calculados en pandas), wordmark gigante y líneas en escalera."""
+def hero() -> str:
+    return (
+        '<section class="dh-hero"><h1 class="dh-title">¿Qué quieres saber sobre Brío?</h1>'
+        '<p class="dh-lede">Escribe una pregunta abajo o elige un ejemplo. Los números se calculan '
+        'directamente sobre la base de ventas y cada afirmación muestra de dónde sale.</p></section>'
+    )
+
+
+def kpis(items: list[tuple[str, str, str]]) -> str:
+    """Indicadores con color: rojo = caída, verde = alza, gris = neutro."""
+    if not items:
+        return ""
     tiles = "".join(
-        f'<figure class="dh-tile" style="--i:{i}"><span class="dh-tile-num">{_num(i + 1)}</span>'
-        f'<span class="dh-tile-value">{esc(value)}</span><figcaption>{esc(caption)}</figcaption></figure>'
-        for i, (value, caption) in enumerate(kpis)
+        f'<figure class="dh-tile {esc(tone)}" style="--i:{i}"><span class="dh-tile-value">{esc(value)}</span>'
+        f'<figcaption>{esc(caption)}</figcaption></figure>'
+        for i, (value, caption, tone) in enumerate(items)
     )
-    letters = "".join(f'<span style="--i:{i}">{esc(ch) if ch != " " else "&nbsp;"}</span>'
-                      for i, ch in enumerate("ANALISTA BRÍO"))
-    lines = "".join(f'<i style="--w:{100 - i * 6.5}%;--i:{i}"></i>' for i in range(14))
-    return (
-        f'<section class="dh-hero"><div class="dh-tiles">{tiles}</div>'
-        f'<h1 class="dh-wordmark" aria-label="Analista Brío">{letters}</h1>'
-        '<div class="dh-lede"><span class="dh-num">00</span><p>Pregunta por el desempeño de Brío. '
-        'Cada respuesta separa hechos, hipótesis e información insuficiente, y enlaza el cálculo o '
-        'documento que la respalda.</p></div>'
-        f'<div class="dh-lines" aria-hidden="true">{lines}</div></section>'
-    )
+    return f'<div class="dh-label">Resumen rápido de los datos</div><div class="dh-tiles">{tiles}</div>'
+
+
+def legend() -> str:
+    """Leyenda de colores usada en las respuestas."""
+    items = [("facts", "✓", "Comprobado con los datos"), ("contra", "≠", "Contradicción entre fuentes"),
+             ("hypo", "?", "Posible explicación, sin confirmar"), ("insuf", "…", "No se puede concluir")]
+    chips = "".join(f'<span class="dh-legend-item {t}"><span class="ab-icon">{i}</span>{esc(x)}</span>'
+                    for t, i, x in items)
+    return f'<div class="dh-label">Cómo leer las respuestas</div><div class="dh-legend">{chips}</div>'
+
+
+def label(text: str) -> str:
+    return f'<div class="dh-label">{esc(text)}</div>'
 
 
 def question(text: str) -> str:
-    return f'<div class="ab-question"><span class="dh-num">Q</span><p>{esc(text)}</p></div>'
+    return f'<div class="ab-question"><p>{esc(text)}</p></div>'
 
+
+# ------------------------------------------------------------------------------- respuesta
 
 def _preview(ev: dict | None) -> str:
-    """Contenido del popover de un chip: la cita o el cálculo, anclado a la fuente."""
+    """Contenido del popover de una fuente: la cita o el cálculo."""
     if not ev:
         return ""
     c = ev["contenido"]
     if ev["tipo"] == "documento":
         text = str(c.get("texto", ""))
-        body = esc(text[:420] + ("…" if len(text) > 420 else ""))
+        body = f'<i>{esc(c.get("ubicacion", ""))}</i><br>' + esc(text[:420] + ("…" if len(text) > 420 else ""))
     else:
-        body = esc(c.get("formula", "")) + (f"<br><b>Total:</b> {esc(_fmt(c['total']))}" if c.get("total") is not None else "")
+        body = esc(c.get("formula", "")) + (
+            f"<br><b>Total:</b> {esc(_fmt(c['total']))}" if c.get("total") is not None else "")
     return f'<span class="ab-pop" role="tooltip"><b>{esc(ev["titulo"])}</b><br>{body}</span>'
 
 
-def _chips(turn_id: str, ids: list[str], evidence: dict[str, dict]) -> str:
-    return "".join(
-        f'<a class="ab-chip{" doc" if i.startswith("D") else ""}" href="#{anchor(turn_id, i)}" tabindex="0" '
-        f'aria-label="Fuente {esc(i)}">{esc(i)}↗{_preview(evidence.get(i))}</a>'
-        for i in ids
-    )
+def _sources(turn_id: str, ids: list[str], evidence: dict[str, dict]) -> str:
+    seen, chips = set(), []
+    for i in ids:
+        name = source_label(evidence.get(i), i)
+        if name in seen:
+            continue
+        seen.add(name)
+        kind = " doc" if i.startswith("D") else ""
+        chips.append(f'<a class="ab-chip{kind}" href="#{anchor(turn_id, i)}" tabindex="0" '
+                     f'aria-label="Fuente: {esc(name)}">{esc(name)}{_preview(evidence.get(i))}</a>')
+    return f'<span class="ab-sources">Fuente: {"".join(chips)}</span>' if chips else ""
 
 
-def _section(n: int, tone: str, title: str, items: list[str]) -> str:
+def _section(tone: str, icon: str, title: str, hint: str, items: list[str]) -> str:
     if not items:
         return ""
     lis = "".join(f'<li class="ab-item">{it}</li>' for it in items)
-    return (f'<div class="ab-section {tone}"><div class="ab-section-head"><span class="dh-num">{_num(n)}</span>'
-            f'<span class="ab-section-title">{esc(title)}</span><span class="ab-count">{len(items)}</span></div>'
-            f'<ol class="ab-items">{lis}</ol></div>')
+    return (f'<section class="ab-section {tone}"><div class="ab-section-head"><span class="ab-icon">{icon}</span>'
+            f'<span class="ab-section-title">{esc(title)}</span><span class="ab-hint">{esc(hint)}</span></div>'
+            f'<ul class="ab-items">{lis}</ul></section>')
 
 
 def answer_card(turn_id: str, data: dict) -> str:
     r = data["respuesta"]
     v = data["verificacion"]
-    label = CONFIDENCE.get(r.get("nivel_confianza", "medio"), CONFIDENCE["medio"])
+    evm = {e["id"]: e for e in data["evidencia"]}
+
     if v["aprobada"]:
-        check = f'<span class="ab-badge ok">✓ {v["numeros_revisados"]} cifras verificadas</span>'
+        trust = (f'<span class="ab-badge ok">✓ {v["numeros_revisados"]} cifras verificadas contra los datos</span>'
+                 if v["numeros_revisados"] else '<span class="ab-badge ok">✓ Respuesta verificada</span>')
     else:
         missing = ", ".join(v["numeros_no_verificados"] or v["fuentes_invalidas"])
-        check = f'<span class="ab-badge warn">⚠ Sin verificar: {esc(missing)}</span>'
+        trust = f'<span class="ab-badge warn">⚠ Revisa estas cifras, no se pudieron comprobar: {esc(missing)}</span>'
+    confidence = CONFIDENCE.get(r.get("nivel_confianza", "medio"), "media")
 
-    evm = {e["id"]: e for e in data["evidencia"]}
-    hechos = [f"{esc(h['texto'])}{_chips(turn_id, h['fuentes'], evm)}" for h in r["hechos"]]
-    contradicciones = [f"{esc(c['descripcion'])}{_chips(turn_id, c['fuentes'], evm)}" for c in r["contradicciones"]]
+    hechos = [f"{esc(h['texto'])} {_sources(turn_id, h['fuentes'], evm)}" for h in r["hechos"]]
+    contradicciones = [f"{esc(c['descripcion'])} {_sources(turn_id, c['fuentes'], evm)}"
+                       for c in r["contradicciones"]]
     hipotesis = []
     for h in r["hipotesis"]:
         sub = ""
@@ -126,40 +169,36 @@ def answer_card(turn_id: str, data: dict) -> str:
             sub += f"<div><b>A favor:</b> {esc(' · '.join(h['evidencia_a_favor']))}</div>"
         if h["evidencia_en_contra"]:
             sub += f"<div><b>En contra:</b> {esc(' · '.join(h['evidencia_en_contra']))}</div>"
-        hipotesis.append(f"{esc(h['texto'])}{_chips(turn_id, h['fuentes'], evm)}"
+        hipotesis.append(f"{esc(h['texto'])} {_sources(turn_id, h['fuentes'], evm)}"
                          + (f'<div class="ab-sub2">{sub}</div>' if sub else ""))
     insuficiente = [esc(t) for t in r["informacion_insuficiente"]]
 
-    sections, n = [], 0
-    for tone, title, items in (("facts", "Hechos comprobados", hechos), ("contra", "Contradicciones", contradicciones),
-                               ("hypo", "Hipótesis (no demostradas)", hipotesis),
-                               ("insuf", "Información insuficiente", insuficiente)):
-        if items:
-            n += 1
-            sections.append(_section(n, tone, title, items))
-
-    tools = sum(1 for t in data["traza"] if t.get("ok"))
     seconds = data["duracion_ms"] / 1000
     return (
         f'<article class="ab-card"><p class="ab-summary">{esc(r["resumen"])}</p>'
-        f'<div class="ab-meta"><span class="ab-badge">{label}</span>{check}</div>'
-        + "".join(sections)
-        + f'<div class="ab-foot"><span>{tools} consultas a datos y documentos</span><span>{seconds:.1f} s</span>'
-          f'<span>{esc(data.get("modelo") or "")}</span></div></article>'
+        f'<div class="ab-meta">{trust}<span class="ab-badge">Confianza {confidence}</span></div>'
+        + _section("facts", "✓", "Lo que muestran los datos", "Comprobado", hechos)
+        + _section("contra", "≠", "Contradicciones encontradas", "Las fuentes no coinciden", contradicciones)
+        + _section("hypo", "?", "Posibles explicaciones", "No confirmadas", hipotesis)
+        + _section("insuf", "…", "Lo que no se puede concluir", "Falta evidencia", insuficiente)
+        + f'<div class="ab-foot">Respondido en {seconds:.0f} s · pasa el cursor sobre una fuente para '
+          f'ver de dónde sale el dato</div></article>'
     )
 
 
 def error_card(message: str) -> str:
-    return f'<article class="ab-card ab-error"><p class="ab-summary">{esc(message)}</p></article>'
+    return (f'<article class="ab-card ab-error"><p class="ab-summary">No se pudo responder esta pregunta.</p>'
+            f'<p class="ab-errmsg">{esc(message)}</p></article>')
 
 
 # ------------------------------------------------------------------------------- evidencia
 
 def evidence_header(turn_id: str, ev: dict) -> str:
-    chip = f'<span class="ab-chip{" doc" if ev["tipo"] == "documento" else ""}">{esc(ev["id"])}</span>'
-    extra = "" if ev["citada"] else '<span class="ab-badge">consultada, no citada</span>'
-    return (f'<div class="ab-ev" id="{anchor(turn_id, ev["id"])}"><div class="ab-ev-head">{chip}'
-            f'<span>{esc(ev["titulo"])}</span>{extra}</div>{_evidence_body(ev)}</div>')
+    name = source_label(ev, ev["id"])
+    title = ev["titulo"] if ev["tipo"] != "documento" else ev["contenido"].get("ubicacion", "")
+    return (f'<div class="ab-ev" id="{anchor(turn_id, ev["id"])}"><div class="ab-ev-head">'
+            f'<span class="ab-ev-name">{esc(name)}</span><span class="ab-ev-title">{esc(title)}</span></div>'
+            f'{_evidence_body(ev)}</div>')
 
 
 def _fmt(v: object) -> str:
@@ -168,7 +207,7 @@ def _fmt(v: object) -> str:
     if isinstance(v, int) and not isinstance(v, bool):
         return f"{v:,}".replace(",", ".")
     if isinstance(v, dict):
-        return " · ".join(f"{k}: {_fmt(x)}" for k, x in v.items())
+        return " · ".join(f"{str(k).replace('_', ' ')}: {_fmt(x)}" for k, x in v.items())
     if isinstance(v, list):
         return ", ".join(map(str, v))
     return str(v)
@@ -180,19 +219,13 @@ def _evidence_body(ev: dict) -> str:
         return f'<blockquote class="ab-quote">{esc(c.get("texto", ""))}</blockquote>'
     parts = []
     if c.get("formula"):
-        parts.append(f'<div class="ab-formula">{esc(c["formula"])}</div>')
+        parts.append(f'<div class="ab-kv"><b>Cómo se calculó:</b> {esc(c["formula"])}</div>')
     if c.get("filtros"):
-        parts.append(f'<div class="ab-kv">Filtros: {esc(_fmt(c["filtros"]))}</div>')
+        parts.append(f'<div class="ab-kv"><b>Filtros:</b> {esc(_fmt(c["filtros"]))}</div>')
     if c.get("total") is not None:
-        unit = f" {c['unidad']}" if c.get("unidad") and not isinstance(c["total"], dict) else ""
-        parts.append(f'<div class="ab-kv">Total: {esc(_fmt(c["total"]))}{esc(unit)}</div>')
-    if c.get("registros_usados") is not None:
-        parts.append(f'<div class="ab-kv">Registros usados: {esc(_fmt(c["registros_usados"]))}</div>')
-    if c.get("correlacion_pearson_regiones") is not None:
-        parts.append(f'<div class="ab-kv">Correlación de Pearson entre regiones: '
-                     f'{esc(_fmt(c["correlacion_pearson_regiones"]))}</div>')
+        parts.append(f'<div class="ab-kv"><b>Total:</b> {esc(_fmt(c["total"]))}</div>')
     if c.get("limitaciones"):
-        parts.append('<div class="ab-kv">Limitaciones: ' + esc(" · ".join(c["limitaciones"])) + "</div>")
+        parts.append('<div class="ab-kv"><b>Limitaciones:</b> ' + esc(" · ".join(c["limitaciones"])) + "</div>")
     return "".join(parts)
 
 
@@ -203,6 +236,6 @@ def evidence_table(ev: dict) -> pd.DataFrame | None:
         rows = c.get(key)
         if isinstance(rows, list) and rows:
             df = pd.DataFrame(rows)
-            df.columns = [str(col).replace("_", " ") for col in df.columns]
+            df.columns = [str(col).replace("_pct", " (%)").replace("_", " ").capitalize() for col in df.columns]
             return df
     return None

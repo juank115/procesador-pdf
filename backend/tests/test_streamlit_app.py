@@ -34,9 +34,9 @@ def test_renders_home_with_suggestions_and_data_quality():
     at = AppTest.from_file(APP, default_timeout=60).run()
     assert not at.exception
     assert sorted(b.key for b in at.button) == ["sug_0", "sug_1", "sug_2", "sug_3"]
-    assert "Pregunta por el desempeño de Brío" in _html(at)
+    assert "¿Qué quieres saber sobre Brío?" in _html(at)
     sidebar_text = " ".join(md.value for md in at.sidebar.markdown)
-    assert "Calidad de datos" in sidebar_text
+    assert "Limpieza aplicada" in sidebar_text
 
 
 def test_suggestion_runs_agent_and_shows_verified_answer(monkeypatch):
@@ -48,7 +48,7 @@ def test_suggestion_runs_agent_and_shows_verified_answer(monkeypatch):
     html = _html(at)
     assert "Norte cayó 23,1%." in html
     assert "cifras verificadas" in html
-    assert any("Evidencia" in e.label for e in at.expander)
+    assert any("cálculos y documentos" in e.label for e in at.expander)
 
 
 def test_llm_error_shows_error_card_and_retry(monkeypatch):

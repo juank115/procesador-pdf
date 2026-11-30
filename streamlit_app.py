@@ -1,4 +1,4 @@
-"""Analista Brío — interfaz Streamlit con diseño editorial.
+"""Analista Brío — interfaz Streamlit.
 
 Ejecutar:  streamlit run streamlit_app.py
 """
@@ -45,12 +45,12 @@ except Exception as exc:  # noqa: BLE001 - se muestra al usuario en vez de una t
     st.stop()
 
 settings = get_settings()
-st.html(render.header(settings.models[0] if settings.models else "sin modelo", len(kb.sales.df),
-                      len(kb.index.chunks), settings.llm_configured))
+st.html(render.header(settings.llm_configured))
 
 # ------------------------------------------------------------------------------------ sidebar
 with st.sidebar:
-    st.markdown("## Datos y fuentes")
+    st.markdown("## Sobre los datos")
+    st.caption("Información que usa la app para responder. Los datos son de prueba (sintéticos).")
     overview = m.dataset_overview(kb.sales.df)
     report = kb.sales.quality_report()
     st.caption(f"{report['filas_validas']:,} registros válidos de {report['filas_originales']:,} · "
@@ -58,20 +58,22 @@ with st.sidebar:
     st.markdown("**Trimestres:** " + ", ".join(overview["trimestres"]))
     for key in ("region", "canal", "marca"):
         st.markdown(f"**{key.capitalize()}:** " + ", ".join(overview["valores"][key]))
-    st.markdown("### Calidad de datos")
+    st.markdown("### Limpieza aplicada")
+    st.caption("Problemas encontrados en la base de ventas y cómo se corrigieron.")
     st.dataframe(
         [{"Problema": p["problema"], "Filas": p["filas_afectadas"], "Tratamiento": p["tratamiento"]}
          for p in report["problemas"]],
         hide_index=True, width="stretch",
     )
-    st.markdown("### Documentos indexados")
-    st.dataframe(kb.index.sources(), hide_index=True, width="stretch")
+    st.markdown("### Documentos consultados")
+    for src in kb.index.sources():
+        st.markdown(f"- {render.doc_name(src['archivo'])} · `{src['archivo']}`")
     for err in kb.document_errors:
         st.warning(f"No se pudo leer: {err}")
-    st.caption(f"Modelo: {', '.join(settings.models) or '—'}")
+    st.caption(f"Modelo de IA: {settings.models[0] if settings.models else '—'}")
 
 @st.cache_data(show_spinner=False)
-def hero_kpis() -> list[tuple[str, str]]:
+def hero_kpis() -> list[tuple[str, str, str]]:
     """Indicadores del hero: calculados con las mismas funciones deterministas que usa el agente."""
     df = knowledge().sales.df
     quarters = m.dataset_overview(df)["trimestres"]
@@ -81,6 +83,9 @@ def hero_kpis() -> list[tuple[str, str]]:
 
     def pct(v: float | None) -> str:
         return "—" if v is None else f"{v:+.1f}%".replace(".", ",").replace("-", "−")
+
+    def tone(v: float | None) -> str:
+        return "neutral" if v is None else ("down" if v < 0 else "up")
 
     def worst(group: str) -> tuple[str, float | None]:
         rows = m.compare_periods(df, "ventas_netas", a, b, {"marca": "Brío"}, [group])[
@@ -92,10 +97,10 @@ def hero_kpis() -> list[tuple[str, str]]:
     canal, cv = worst("canal")
     excluded = knowledge().sales.quality_report()["filas_excluidas"]
     return [
-        (pct(total), f"Ventas netas de Brío, {a} → {b}"),
-        (pct(rv), f"{region}: región con mayor caída"),
-        (pct(cv), f"{canal}: canal con mayor caída"),
-        (f"{excluded}", "Registros excluidos por calidad de datos"),
+        (pct(total), f"Ventas de Brío ({a} → {b})", tone(total)),
+        (pct(rv), f"Región que más cayó: {region}", tone(rv)),
+        (pct(cv), f"Canal que más cayó: {canal}", tone(cv)),
+        (f"{excluded}", "Registros con errores, corregidos o excluidos", "neutral"),
     ]
 
 
@@ -107,10 +112,9 @@ turns: list[dict] = st.session_state.turns
 
 def render_evidence(turn: dict) -> None:
     data = turn["data"]
-    cited = [e for e in data["evidencia"] if e["citada"]]
-    with st.expander(f"Evidencia · {len(cited)} citada · {len(data['evidencia'])} consultada"):
-        show_all = st.toggle("Mostrar también la evidencia consultada pero no citada", key=f"all_{turn['id']}")
-        for ev in data["evidencia"] if show_all else cited:
+    cited = [e for e in data["evidencia"] if e["citada"]] or data["evidencia"]
+    with st.expander(f"Ver los cálculos y documentos usados ({len(cited)})"):
+        for ev in cited:
             st.html(render.evidence_header(turn["id"], ev))
             table = render.evidence_table(ev)
             if table is not None:
@@ -135,14 +139,14 @@ def render_turn(turn: dict) -> None:
 def run_question(question: str) -> None:
     turn_id = uuid.uuid4().hex[:8]
     st.html(render.question(question))
-    with st.status("Analizando datos y documentos…", expanded=True) as status:
+    with st.status("Analizando tu pregunta…", expanded=True) as status:
         def on_event(kind: str, detail: str) -> None:
             if kind != "pensando":
                 status.write(f"{EVENT_ICONS.get(kind, '·')} {detail}")
 
         try:
             data = service.ask(question, on_event=on_event)
-            status.update(label=f"Listo en {data['duracion_ms'] / 1000:.1f} s", state="complete", expanded=False)
+            status.update(label=f"Listo en {data['duracion_ms'] / 1000:.0f} s", state="complete", expanded=False)
             turns.append({"id": turn_id, "pregunta": question, "estado": "listo", "data": data})
         except (LLMError, ValueError) as exc:
             status.update(label="No se pudo completar la respuesta", state="error", expanded=False)
@@ -152,18 +156,25 @@ def run_question(question: str) -> None:
 
 # ------------------------------------------------------------------------------------ página
 if not turns and "pending" not in st.session_state:
-    st.html(render.hero(hero_kpis()))
+    st.html(render.hero())
     if not settings.llm_configured:
         st.warning("Falta configurar OPENROUTER_API_KEY (en .env o en los Secrets del despliegue).")
+    st.html(render.label("Prueba con un ejemplo"))
     for i, (kind, text) in enumerate(SUGGESTIONS):
-        if st.button(f"**{i + 1:02d} — {kind}**\n\n{text}", key=f"sug_{i}", width="stretch"):
+        if st.button(f"**{kind}**\n\n{text}", key=f"sug_{i}", width="stretch"):
             st.session_state.pending = text
             st.rerun()
+    st.html(render.kpis(hero_kpis()))
+    st.html(render.legend())
+elif turns:
+    if st.button("↺ Empezar de nuevo", key="reset"):
+        turns.clear()
+        st.rerun()
 
 for turn in list(turns):
     render_turn(turn)
 
-typed = st.chat_input("Pregunta sobre ventas, regiones, canales o documentos de Brío…",
+typed = st.chat_input("Escribe tu pregunta, por ejemplo: ¿cómo le fue a Brío en el canal moderno?",
                       max_chars=settings.max_question_chars)
 pending = typed or st.session_state.pop("pending", None)
 if pending:
