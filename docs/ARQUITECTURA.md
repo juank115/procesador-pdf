@@ -78,6 +78,7 @@ El lenguaje visual es editorial y está inspirado en dirtyhands.space. Todo el C
 - Preguntas en serif grande y respuestas en secciones numeradas (hechos, contradicciones, hipótesis, información insuficiente) con ítems `01, 02…`.
 - Fuentes como enlaces subrayados con "↗" que abren un popover anclado, con la cita o el cálculo.
 - **Progreso real** del agente con `st.status`.
+- Logo de Quala como marca de agua de fondo, grande y translúcida (7% de opacidad), sin interferir con la lectura.
 - Respeta `prefers-reduced-motion` (desactiva animaciones) y `prefers-reduced-transparency`. Las animaciones de scroll son mejora progresiva: en navegadores sin soporte, el contenido se ve estático.
 
 ## Seguridad y confiabilidad
