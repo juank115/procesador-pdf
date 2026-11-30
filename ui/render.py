@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import html
 import re
 from pathlib import Path
@@ -10,18 +9,6 @@ from pathlib import Path
 import pandas as pd
 
 CSS_PATH = Path(__file__).with_name("styles.css")
-ASSETS = Path(__file__).with_name("assets")
-LOGO_TYPES = {".png": "image/png", ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-              ".webp": "image/webp"}
-
-
-def logo_data_uri() -> str | None:
-    """Logo opcional en ui/assets/logo.(png|svg|jpg|webp), embebido como data URI."""
-    for ext, mime in LOGO_TYPES.items():
-        path = ASSETS / f"logo{ext}"
-        if path.exists():
-            return f"data:{mime};base64,{base64.b64encode(path.read_bytes()).decode()}"
-    return None
 
 
 CONFIDENCE = {"alto": "Confianza alta", "medio": "Confianza media", "bajo": "Confianza baja"}
@@ -45,9 +32,7 @@ def _num(i: int) -> str:
 
 def header(model: str, rows: int, docs: int, ok: bool) -> str:
     status = f"{esc(model.split('/')[-1])} · {rows:,} registros · {docs} fragmentos".replace(",", ".")
-    logo = logo_data_uri()
-    left = (f'<img class="dh-logo" src="{logo}" alt="Logo">' if logo else "") + \
-        '<span class="dh-dash"></span><span class="dh-muted">Analista Brío</span>'
+    left = '<span class="dh-dash"></span><span class="dh-muted">Analista Brío</span>'
     return (
         f'<header class="dh-header"><div class="dh-h-left">{left}</div>'
         '<div class="dh-h-center">Análisis comercial con IA</div>'

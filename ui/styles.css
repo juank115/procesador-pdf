@@ -44,7 +44,6 @@ p, li { font-family: var(--sans); }
 .dh-h-right { justify-self: end; display: flex; align-items: center; gap: 10px; white-space: nowrap; font-size: 14px; }
 .dh-dash { width: 20px; height: 1px; background: var(--ink); display: inline-block; }
 .dh-muted { color: var(--muted); }
-.dh-logo { height: 28px; width: auto; }
 .dh-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
 .dh-dot.bad { background: var(--accent); }
 .dh-tag { font-size: 14px; }
