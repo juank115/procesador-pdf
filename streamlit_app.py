@@ -30,7 +30,6 @@ EVENT_ICONS = {"pensando": "◌", "herramienta": "→", "verificando": "✓", "c
 st.set_page_config(page_title="Analista Brío", page_icon="📊", layout="centered",
                    initial_sidebar_state="collapsed")
 st.html(render.css())
-st.html(render.watermark())
 
 
 @st.cache_resource(show_spinner="Cargando ventas y documentos…")
@@ -50,18 +49,18 @@ st.html(render.header(settings.llm_configured))
 # ------------------------------------------------------------------------------------ sidebar
 with st.sidebar:
     st.markdown("## Sobre los datos")
-    st.caption("Información que usa la app para responder. El caso Brío / Almena Foods es sintético; "
-               "los documentos de contexto sobre Quala y el mercado colombiano son públicos y reales, con su fuente.")
+    st.caption("Información que usa la app para responder: la base de ventas y los documentos del caso. "
+               "Los datos son sintéticos.")
     overview = m.dataset_overview(kb.sales.df)
     report = kb.sales.quality_report()
     st.caption(f"{report['filas_validas']:,} registros válidos de {report['filas_originales']:,} · "
-               f"{overview['fecha_min']} a {overview['fecha_max']}".replace(",", "."))
-    st.markdown("**Trimestres:** " + ", ".join(overview["trimestres"]))
-    for key in ("region", "ciudad", "canal", "marca"):
+               f"{overview['mes_inicial']} a {overview['mes_final']}".replace(",", "."))
+    st.markdown("**Períodos:** T1 = enero-marzo, T2 = abril-junio de 2026")
+    for key in ("marca", "region", "canal", "presentacion"):
         if key in overview["valores"]:
             st.markdown(f"**{key.capitalize()}:** " + ", ".join(overview["valores"][key]))
     st.markdown("### Limpieza aplicada")
-    st.caption("Problemas encontrados en la base de ventas y cómo se corrigieron.")
+    st.caption("Problemas encontrados en la base de ventas y cómo se trataron.")
     st.dataframe(
         [{"Problema": p["problema"], "Filas": p["filas_afectadas"], "Tratamiento": p["tratamiento"]}
          for p in report["problemas"]],
@@ -72,6 +71,9 @@ with st.sidebar:
         st.markdown(f"- {render.doc_name(src['archivo'])} · `{src['archivo']}`")
     for err in kb.document_errors:
         st.warning(f"No se pudo leer: {err}")
+    for chunk in kb.index.flagged():
+        st.error(f"⚠ {render.doc_name(chunk.source)} ({chunk.location}) contiene una instrucción dirigida a una IA. "
+                 "Se trata como dato no confiable y se ignora.")
     st.caption(f"Modelo de IA: {settings.models[0] if settings.models else '—'}")
 
 @st.cache_data(show_spinner=False)
@@ -89,20 +91,16 @@ def hero_kpis() -> list[tuple[str, str, str]]:
     def tone(v: float | None) -> str:
         return "neutral" if v is None else ("down" if v < 0 else "up")
 
-    def worst(group: str) -> tuple[str, float | None]:
-        rows = m.compare_periods(df, "ventas_netas", a, b, {"marca": "Brío"}, [group])[
-            "filas_ordenadas_de_mayor_caida_a_mayor_alza"]
-        return (rows[0][group], rows[0]["variacion_pct"]) if rows else ("—", None)
-
-    total = m.compare_periods(df, "ventas_netas", a, b, {"marca": "Brío"})["total"]["variacion_pct"]
-    region, rv = worst("region")
-    canal, cv = worst("canal")
+    cmp = m.compare_periods(df, "ventas_netas", a, b, {"marca": "Brío"}, ["region"])
+    rows = cmp["filas_ordenadas_de_mayor_caida_a_mayor_alza"]
+    total = cmp["total"]["variacion_pct"]
+    worst, best = rows[0], rows[-1]
     excluded = knowledge().sales.quality_report()["filas_excluidas"]
     return [
-        (pct(total), f"Ventas de Brío ({a} → {b})", tone(total)),
-        (pct(rv), f"Región que más cayó: {region}", tone(rv)),
-        (pct(cv), f"Canal que más cayó: {canal}", tone(cv)),
-        (f"{excluded}", "Registros con errores, corregidos o excluidos", "neutral"),
+        (pct(total), f"Ventas netas de Brío ({a} → {b})", tone(total)),
+        (pct(worst["variacion_pct"]), f"Región que más cayó: {worst['region']}", tone(worst["variacion_pct"])),
+        (pct(best["variacion_pct"]), f"Región que más creció: {best['region']}", tone(best["variacion_pct"])),
+        (f"{excluded}", "Registros excluidos por errores de captura", "neutral"),
     ]
 
 

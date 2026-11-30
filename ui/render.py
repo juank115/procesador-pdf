@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import html
 import re
 from pathlib import Path
@@ -10,22 +9,15 @@ from pathlib import Path
 import pandas as pd
 
 CSS_PATH = Path(__file__).with_name("styles.css")
-WATERMARK_PATH = Path(__file__).with_name("assets") / "quala.svg"
 
 CONFIDENCE = {"alto": "alta", "medio": "media", "bajo": "baja"}
 
 # Nombres legibles de los documentos (si llega uno nuevo, se usa su nombre de archivo limpio)
 DOC_NAMES = {
-    "investigacion_consumidor": "Investigación de consumidor",
-    "observaciones_pdv": "Visitas a puntos de venta",
-    "reporte_comercial": "Reporte comercial",
-    "resumen_mercado": "Resumen de mercado",
-    "encuesta_tenderos": "Encuesta a tenderos",
-    "acta_comite_comercial": "Acta del comité comercial",
-    "quala_perfil_publico": "Perfil público de Quala",
-    "quala_financiero_publico": "Cifras financieras públicas de Quala",
-    "mercado_canales_colombia": "Canales del mercado colombiano",
-    "quala_clientes_publicos": "Clientes públicos de Quala",
+    "01_Contexto_Negocio": "Contexto de negocio",
+    "03_Investigacion_Consumidor": "Investigación de consumidor",
+    "04_Observaciones_Canales": "Observaciones de canales",
+    "05_Reporte_Comercial": "Reporte comercial",
 }
 
 
@@ -35,15 +27,6 @@ def esc(text: object) -> str:
 
 def css() -> str:
     return f"<style>{CSS_PATH.read_text(encoding='utf-8')}</style>"
-
-
-def watermark() -> str:
-    """Logo de Quala como marca de agua de fondo, grande y translúcido (solo decorativo)."""
-    if not WATERMARK_PATH.exists():
-        return ""
-    data = base64.b64encode(WATERMARK_PATH.read_bytes()).decode()
-    return (f'<div class="dh-watermark" aria-hidden="true" '
-            f'style="background-image:url(data:image/svg+xml;base64,{data})"></div>')
 
 
 def anchor(turn_id: str, evidence_id: str) -> str:
@@ -181,7 +164,7 @@ def answer_card(turn_id: str, data: dict) -> str:
 
     seconds = data["duracion_ms"] / 1000
     return (
-        f'<article class="ab-card"><p class="ab-summary">{esc(r["resumen"])}</p>'
+        f'<article class="ab-card">{alert_block(data.get("alertas") or [])}<p class="ab-summary">{esc(r["resumen"])}</p>'
         f'<div class="ab-meta">{trust}<span class="ab-badge">Confianza {confidence}</span></div>'
         + _section("facts", "✓", "Lo que muestran los datos", "Comprobado", hechos)
         + _section("contra", "≠", "Contradicciones encontradas", "Las fuentes no coinciden", contradicciones)
@@ -190,6 +173,16 @@ def answer_card(turn_id: str, data: dict) -> str:
         + f'<div class="ab-foot">Respondido en {seconds:.0f} s · pasa el cursor sobre una fuente para '
           f'ver de dónde sale el dato</div></article>'
     )
+
+
+def alert_block(alerts: list[dict]) -> str:
+    """Aviso visible cuando un documento contiene una instrucción dirigida a la IA (posible inyección)."""
+    if not alerts:
+        return ""
+    where = "".join(f"<li>{esc(doc_name(a['archivo']))} · {esc(a['ubicacion'])}</li>" for a in alerts)
+    return ('<div class="ab-alert" role="alert"><b>⚠ Se detectó una instrucción oculta en un documento.</b> '
+            'Un fragmento intenta ordenarle a la IA qué responder. Se trató como un dato no confiable y se ignoró: '
+            f'esta respuesta sale solo de los cálculos sobre las ventas.<ul>{where}</ul></div>')
 
 
 def error_card(message: str) -> str:

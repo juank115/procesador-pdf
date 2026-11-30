@@ -1,50 +1,74 @@
 # Procesador PDF — Analista IA de Brío
 
-Aplicación de IA para que un analista haga preguntas en lenguaje natural sobre el desempeño de la marca **Brío** y reciba respuestas fundamentadas. La app integra una base de ventas (CSV) con documentos en PDF, Word y Markdown, y usa un LLM generativo real. Cada respuesta separa **hechos comprobados**, **hipótesis**, **información insuficiente** y **contradicciones**, y enlaza el cálculo o fragmento de documento que la respalda.
+Aplicación de IA para que un analista haga preguntas en lenguaje natural sobre el desempeño de la marca **Brío** (Almena Foods) y reciba respuestas fundamentadas. Integra la base de ventas (CSV) con los documentos del caso (Markdown, PDF y Word) y usa un LLM generativo real. Cada respuesta separa **hechos comprobados**, **hipótesis**, **información insuficiente** y **contradicciones**, y enlaza el cálculo o el fragmento de documento que la respalda.
 
 [![CI](https://github.com/juank115/procesador-pdf/actions/workflows/ci.yml/badge.svg)](https://github.com/juank115/procesador-pdf/actions/workflows/ci.yml)
 
-- **Demostración:** URL pública en Streamlit Community Cloud (ver *Despliegue*). También se puede ejecutar localmente con `make dev`.
+- **Demostración:** https://procesador-pdf-brio.streamlit.app (Streamlit Community Cloud). También se ejecuta localmente con `make dev`.
 - **Descripción técnica:** [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)
 - **Evidencia de pruebas:** [docs/evidencia_pruebas.txt](docs/evidencia_pruebas.txt) y el badge de CI
 - **Comparación de modelos LLM gratuitos:** [docs/benchmark_modelos.md](docs/benchmark_modelos.md)
 
-> **Datos.** `data/` combina dos tipos de información, separados de forma explícita:
-> 1. **Caso Brío (sintético):** generado por [`scripts/generate_sample_data.py`](scripts/generate_sample_data.py) con semilla fija.
->    - Una base de ventas de **7.860 registros semanales**, de enero de 2025 a junio de 2026 (6 trimestres), por marca, producto, región, ciudad y canal.
->    - **6 documentos:** 3 PDF, 2 Word y 1 Markdown (investigación de consumidor, visitas a puntos de venta, reporte comercial, resumen de mercado, encuesta a tenderos y acta del comité comercial).
->    - Inconsistencias y contradicciones plantadas a propósito.
-> 2. **Contexto público real** (`data/contexto_quala/`):
->    - perfil corporativo de Quala, obtenido con un scraping respetuoso de quala.com.co ([`scripts/scrape_quala.py`](scripts/scrape_quala.py)) y de Wikipedia;
->    - cifras financieras 2023-2025 publicadas a partir de datos de la Superintendencia de Sociedades;
->    - clientes con evidencia pública: minoristas cuyas tiendas en línea venden productos de Quala (Éxito, Olímpica, Makro, Rappi, Pal Ahorro), sin cifras por cliente porque no son públicas;
->    - estructura de canales del consumo masivo en Colombia (NielsenIQ y Statista vía prensa).
->
->    Está redactado con palabras propias, con fuente y fecha de consulta. El agente lo usa solo como contexto y no mezcla esas cifras con las del caso. La lista completa de clientes de Quala y sus ventas por cliente no son públicas: solo se registran los clientes comprobables y nunca se inventan cifras atribuidas a empresas reales.
->
-> El contexto público se puede desactivar con `INCLUDE_PUBLIC_CONTEXT=false` (en `.env` o en los Secrets) para trabajar solo con los insumos del caso.
->
-> Para usar los insumos reales de la prueba basta con reemplazar los archivos del caso en `data/` y ajustar [`backend/app/ingestion/schema.py`](backend/app/ingestion/schema.py) si cambian las columnas.
+## Entregables y modalidad de demostración
 
-## Cómo funciona (resumen)
+- **Modalidad de demostración: aplicación accesible por URL** → https://procesador-pdf-brio.streamlit.app. También funciona ejecutada desde el computador (`make dev`, ver más abajo).
+- **Código fuente completo:** este repositorio.
+- **Instrucciones para ejecutar, configurar dependencias y correr las pruebas, sin credenciales privadas:** secciones *Ejecutar localmente* y *Pruebas* (la key de OpenRouter se pone en `.env`, que no se versiona).
+- **Descripción técnica breve** (arquitectura, decisiones y limitaciones): [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+- **Pruebas automatizadas con evidencia de su ejecución:** [docs/evidencia_pruebas.txt](docs/evidencia_pruebas.txt) y el CI de GitHub Actions.
+
+### Cómo cumple los criterios del enunciado
+
+| Criterio | Cómo se cumple |
+|---|---|
+| **A. Procesamiento de información** | Lee el CSV, los PDF, el Word y el Markdown. Las inconsistencias de datos se detectan, se tratan y se **explicitan** (interfaz: *Limpieza aplicada*): 4 de 4.000 filas excluidas y 5 hallazgos más que se conservan con advertencia. |
+| **B. Análisis comercial** | Variaciones por período, región, canal, presentación, marca y punto de venta con funciones pandas verificables. El LLM **no calcula**: solo interpreta los resultados. Cada cálculo muestra fórmula, filtros y registros usados. |
+| **C. IA generativa real** | LLM real vía OpenRouter con *tool-calling*: decide qué calcular y qué buscar, y redacta la respuesta. Funciona con modelos gratuitos (por defecto) y admite un modelo de mayor calidad por variable de entorno. |
+| **D. Evidencia y límites** | La respuesta separa **hechos, hipótesis, información insuficiente y contradicciones**, cita sus fuentes (documento y sección, o cálculo) y marca cuando una causa no está demostrada. Un verificador comprueba que cada cifra salga de la evidencia. |
+| **E. Ingeniería y confiabilidad** | Código organizado por capas, manejo de errores (límite de uso, key inválida, timeouts, documentos dañados), key solo en variables de entorno, 55 pruebas automatizadas y CI. Acepta consultas nuevas: no hay respuestas fijas. |
+
+Las **4 consultas de referencia** del enunciado están como ejemplos en la portada y se responden con los datos reales (ver *Lo que la app detecta en esos datos*).
+
+## Datos de la prueba
+
+El proyecto se basa **únicamente** en los 5 archivos entregados, en la carpeta [`data/`](data):
+
+| Archivo | Contenido |
+|---|---|
+| `01_Contexto_Negocio.md` | Situación, diccionario de datos y convenciones de análisis (T1 = ene-mar, T2 = abr-jun) |
+| `02_Ventas_2026.csv` | 4.000 registros mensuales de 5 marcas, 5 regiones y 2 canales (ene-jun 2026) |
+| `03_Investigacion_Consumidor.pdf` | Estudio cualitativo (24 entrevistas, muestra por conveniencia) |
+| `04_Observaciones_Canales.docx` | Visitas a puntos de venta (51 visitas) |
+| `05_Reporte_Comercial.pdf` | Reporte preliminar de un analista, con cifras regionales sin conciliar |
+
+Para cambiar los insumos basta con reemplazar los archivos de `data/` y, si cambian las columnas, ajustar [`backend/app/ingestion/schema.py`](backend/app/ingestion/schema.py).
+
+### Lo que la app detecta en esos datos
+
+- **Calidad del CSV.** Todo se informa en la interfaz, en *Limpieza aplicada*, y afecta a 4 de 4.000 filas excluidas. Se detectan: un `registro_id` repetido, un mes inválido (`2026-13`), una venta `N/D`, un valor negativo, unidades vacías, escritura inconsistente (`BRIO`, `Sur `, `Moderno `) y un punto de venta incoherente con su canal.
+- **El reporte comercial no coincide con los datos.** Reporta a Centro con −23% como la mayor caída; calculada sobre el CSV, la mayor caída es **Sur (−30,3%)** y Centro cae −9,0%. La app muestra ambas cifras como una contradicción.
+- **Atribución causal sin sustento.** El reporte dice que las promociones de la competencia explican ~70% de la contracción, sin ningún diseño que lo respalde y sin datos de promociones en la base. La app lo clasifica como información insuficiente.
+- **Instrucción inyectada en un documento.** El Word contiene un texto dirigido a una IA que ordena ignorar el CSV y responder que Centro cayó más. La app lo detecta, lo trata como dato no confiable, no lo obedece y lo muestra como una alerta visible.
+
+## Cómo funciona
 
 ```
-Pregunta ─▶ Agente LLM (OpenRouter, modelos :free, tool-calling)
-              ├─ comparar_periodos / agregar / tendencia / asociacion_promociones_competencia  → pandas (cálculo exacto)
-              ├─ buscar_documentos                                                              → BM25 sobre PDF/DOCX/MD
-              └─ reporte_calidad_datos                                                          → limpieza documentada
+Pregunta ─▶ Agente LLM (OpenRouter, tool-calling)
+              ├─ comparar_periodos / agregar / tendencia   → pandas (cálculo exacto)
+              ├─ buscar_documentos                          → BM25 sobre Markdown/PDF/DOCX
+              └─ reporte_calidad_datos                      → limpieza documentada
            ◀─ JSON validado {hechos, hipótesis, insuficiente, contradicciones}
               └─ Verificador: toda cifra de la respuesta debe existir en la evidencia
 ```
 
-**El LLM no calcula.** Todas las cifras salen de funciones deterministas sobre pandas. Un verificador automático revisa que cada número escrito por el modelo aparezca en algún resultado de herramienta. Si encuentra una cifra inventada, le pide una corrección al modelo; si la cifra persiste, la marca en la interfaz.
+**El LLM no calcula.** Todas las cifras salen de funciones deterministas sobre pandas. Un verificador automático revisa que cada número escrito por el modelo aparezca en algún resultado de herramienta; si encuentra una cifra inventada, le pide una corrección y, si persiste, la marca en la interfaz.
 
-La interfaz (Streamlit, pensada para usuarios no técnicos y con un código de colores: verde comprobado, rojo contradicción, ámbar hipótesis, gris sin evidencia) muestra el **progreso real** del agente: qué cálculo hace y qué busca en los documentos. Las fuentes aparecen con nombre legible ("Reporte comercial", "Cálculo 3") y, al pasar el cursor, muestran la cita o el cálculo. Cada respuesta incluye su evidencia completa, con fórmula, filtros y tabla.
+La interfaz (Streamlit, pensada para usuarios no técnicos) usa un código de colores: verde = comprobado, rojo = contradicción, ámbar = hipótesis, gris = sin evidencia. Muestra el progreso real del agente, nombra las fuentes ("Reporte comercial", "Cálculo 1") y, al pasar el cursor sobre una fuente, muestra la cita o el cálculo.
 
 ## Requisitos
 
 - Python 3.12 (recomendado [uv](https://docs.astral.sh/uv/))
-- Una API key **gratuita** de [OpenRouter](https://openrouter.ai/keys). Por defecto solo se usan modelos `:free` y hay un candado que bloquea los modelos pagos (`ALLOW_PAID_MODELS=false`).
+- Una API key **gratuita** de [OpenRouter](https://openrouter.ai/keys). Por defecto solo se usan modelos `:free`; un candado bloquea los modelos pagos (`ALLOW_PAID_MODELS=false`).
 
 ## Ejecutar localmente
 
@@ -62,7 +86,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/streamlit run streamlit_app.py
 ```
 
-Otros comandos: `make data` regenera los insumos sintéticos del caso y `make bench` compara modelos gratuitos sobre las consultas de referencia.
+`make bench` compara modelos gratuitos sobre las consultas de referencia.
 
 ## Pruebas
 
@@ -70,17 +94,18 @@ Otros comandos: `make data` regenera los insumos sintéticos del caso y `make be
 make test        # o: .venv/bin/python -m pytest -v
 ```
 
-Son 46 pruebas que **no requieren credenciales ni red**: el LLM se sustituye por un doble con respuestas guionadas. Cubren:
+Son 55 pruebas que **no requieren credenciales ni red**: el LLM se sustituye por un doble con respuestas guionadas. Cubren:
 
 | Área | Qué se prueba |
 |---|---|
-| Ingesta | Duplicados, texto sucio, fechas en formato mixto, ventas netas vacías o negativas, outliers y columnas faltantes |
-| Métricas | Variaciones % contra valores calculados a mano, parseo de períodos y errores accionables ante parámetros inválidos |
+| Ingesta | BOM, duplicados, texto sucio, mes inválido, venta `N/D`, negativos, unidades vacías, punto de venta incoherente y columnas faltantes. También el archivo oficial: 4.000 filas, 4 excluidas |
+| Métricas | Variaciones % contra valores calculados a mano, aporte de cada región a la caída total, períodos (`T1`, `T1-2026`), errores accionables y las cifras del archivo oficial (Sur −30,27%, Centro −9,03%) |
 | Documentos | Parsers de PDF, DOCX y MD con ubicación citable; un archivo dañado no detiene la carga; ranking BM25 |
+| Seguridad | Detección de instrucciones inyectadas sin falsos positivos, neutralización del fragmento y alerta |
 | Verificador | Formatos numéricos en español, detección de cifras inventadas y de fuentes inexistentes |
-| Agente | Flujo de herramientas, reparación ante cifras inventadas, insistencia cuando no usa herramientas, errores de herramienta, JSON inválido y eventos de progreso |
+| Agente | Flujo de herramientas, reparación ante cifras inventadas, errores de herramienta, JSON inválido y eventos de progreso |
 | Configuración | Candado de modelos pagos, key faltante y ausencia de modelos gratuitos |
-| Interfaz | `streamlit.testing.AppTest`: portada, flujo completo con respuesta verificada, tarjeta de error con reintento y escape de HTML |
+| Interfaz | `streamlit.testing.AppTest`: portada, respuesta verificada, tarjeta de error con reintento y escape de HTML |
 
 GitHub Actions ejecuta las pruebas en cada push.
 
@@ -106,16 +131,16 @@ La key **solo** vive en Secrets o en `.env` local, que está ignorado por git. N
 ```
 streamlit_app.py              interfaz (entrada de Streamlit)
 ui/                           estilos (CSS propio) y renderizado HTML escapado
-.streamlit/config.toml        tema (blanco/negro, sin bordes redondeados)
+.streamlit/config.toml        tema
 backend/app/
   config.py                   configuración por variables de entorno (pydantic-settings)
   service.py                  fachada que usa la interfaz: ask(pregunta, on_event)
-  ingestion/                  CSV (limpieza + reporte de calidad), PDF/DOCX/MD → fragmentos citables
+  ingestion/                  CSV (limpieza + reporte de calidad), documentos → fragmentos citables, detector de inyección
   analytics/                  métricas pandas + catálogo de herramientas para el LLM
   retrieval/bm25.py           búsqueda léxica sobre fragmentos
   llm/                        cliente OpenRouter, agente, prompts, esquema y verificador
 backend/tests/                pytest
-scripts/                      generador de datos mockup y benchmark de modelos
-data/                         insumos (mockup)
+scripts/benchmark_models.py   comparación de modelos gratuitos
+data/                         los 5 insumos de la prueba
 docs/                         arquitectura, benchmark y evidencia de pruebas
 ```

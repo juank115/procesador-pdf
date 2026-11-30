@@ -22,17 +22,16 @@ class KnowledgeBase:
     document_errors: list[str]
 
 
-def build_knowledge(data_dir: Path, include_public_context: bool = True) -> KnowledgeBase:
+def build_knowledge(data_dir: Path) -> KnowledgeBase:
     csv_files = sorted(data_dir.glob("*.csv"))
     if not csv_files:
         raise FileNotFoundError(f"No hay archivo CSV de ventas en {data_dir}")
     sales = load_sales(csv_files[0])
-    chunks, errors = load_documents(data_dir, include_public_context)
+    chunks, errors = load_documents(data_dir)
     logger.info("Ventas: %s filas válidas. Documentos: %s fragmentos.", len(sales.df), len(chunks))
     return KnowledgeBase(sales=sales, index=DocumentIndex(chunks), document_errors=errors)
 
 
 @lru_cache
 def get_knowledge() -> KnowledgeBase:
-    settings = get_settings()
-    return build_knowledge(settings.data_dir, settings.include_public_context)
+    return build_knowledge(get_settings().data_dir)

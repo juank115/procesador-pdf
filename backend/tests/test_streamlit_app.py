@@ -14,7 +14,7 @@ from .conftest import FakeLLM, final_reply, tool_reply
 APP = str(Path(__file__).resolve().parents[2] / "streamlit_app.py")
 COMPARE = {"metrica": "ventas_netas", "periodo_a": "T1-2026", "periodo_b": "T2-2026",
            "agrupar_por": ["region"], "filtros": {"marca": "Brío"}}
-ANSWER = {"resumen": "Norte cayó 23,1%.", "hechos": [{"texto": "Norte: -23,11%.", "fuentes": ["C1"]}],
+ANSWER = {"resumen": "Sur cayó 30,3%.", "hechos": [{"texto": "Sur: -30,27%.", "fuentes": ["C1"]}],
           "nivel_confianza": "alto"}
 
 
@@ -46,7 +46,7 @@ def test_suggestion_runs_agent_and_shows_verified_answer(monkeypatch):
     at.button(key="sug_0").click().run()
     assert not at.exception
     html = _html(at)
-    assert "Norte cayó 23,1%." in html
+    assert "Sur cayó 30,3%." in html
     assert "cifras verificadas" in html
     assert any("cálculos y documentos" in e.label for e in at.expander)
 

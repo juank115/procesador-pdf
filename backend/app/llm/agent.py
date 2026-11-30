@@ -37,8 +37,6 @@ def describe_tool(name: str, arguments: str) -> str:
         return f"Calculando {metric}" + (f" en {a['periodo']}" if a.get("periodo") else "")
     if name == "tendencia":
         return f"Revisando la evolución de {metric}"
-    if name == "asociacion_promociones_competencia":
-        return "Revisando si las promociones de la competencia coinciden con la caída"
     if name == "buscar_documentos":
         return f"Buscando en los documentos: «{a.get('consulta', '')}»"
     if name == "reporte_calidad_datos":
@@ -125,8 +123,16 @@ class AnalystAgent:
         final = strip_invalid_sources(final, set(ctx.evidence))
         cited = {s for item in [*final.hechos, *final.hipotesis, *final.contradicciones] for s in item.fuentes}
         evidence_list = sorted(ctx.evidence.values(), key=lambda e: (e.id not in cited, e.id[0], int(e.id[1:])))
+        # Alerta determinista: si se consultaron documentos y alguno contiene una instrucción dirigida a una IA,
+        # se avisa al usuario aunque ese fragmento no se haya recuperado en esta búsqueda.
+        searched = any(t["herramienta"] == "buscar_documentos" and t.get("ok") for t in ctx.trace)
+        retrieved = {e.id for e in ctx.evidence.values() if e.tipo == "documento" and e.contenido.get("sospechoso")}
+        alerts = ([{"id": c.id, "archivo": c.source, "ubicacion": c.location, "motivo": c.flag_reason,
+                    "recuperado": c.id in retrieved} for c in ctx.index.flagged()]
+                  if searched or retrieved else [])
         return {
             "pregunta": question,
+            "alertas": alerts,
             "respuesta": final.model_dump(),
             "evidencia": [{**e.to_dict(), "citada": e.id in cited} for e in evidence_list],
             "verificacion": verification.to_dict(),

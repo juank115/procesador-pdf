@@ -1,16 +1,22 @@
-"""Carga y limpieza de la base de ventas. Cada tratamiento queda registrado en `issues`."""
+"""Carga y limpieza de la base de ventas. Cada tratamiento queda registrado en `issues`.
+
+Principio: toda decisión de calidad que pueda afectar los resultados se explicita y se puede verificar
+(el contexto de negocio indica que no hay política de imputación ni de movimientos negativos).
+"""
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import pandas as pd
 
-from .schema import CANONICAL_VALUES, COLUMN_ALIASES, REQUIRED
+from .schema import CANONICAL_VALUES, COLUMN_ALIASES, PV_CODE_CHANNEL, PV_CODE_REGION, REQUIRED
 
-OUTLIER_FACTOR = 10  # unidades > 10x la mediana del mismo SKU/canal se consideran error de digitación
+MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+PV_RE = re.compile(r"^([A-Z]{2})-([A-Z])-\d+$")
 
 
 def normalize_text(value: object) -> str:
@@ -48,111 +54,129 @@ class DataLoadError(ValueError):
 
 def _rename_columns(df: pd.DataFrame) -> pd.DataFrame:
     lookup = {normalize_text(alias): canon for canon, aliases in COLUMN_ALIASES.items() for alias in aliases}
-    mapping = {col: lookup[normalize_text(col)] for col in df.columns if normalize_text(col) in lookup}
-    df = df.rename(columns=mapping)
+    df = df.rename(columns={col: lookup[normalize_text(col)] for col in df.columns if normalize_text(col) in lookup})
     missing = [c for c in REQUIRED if c not in df.columns]
     if missing:
         raise DataLoadError(f"Faltan columnas obligatorias en la base de ventas: {missing}")
     return df
 
 
-def _parse_dates(series: pd.Series) -> tuple[pd.Series, int]:
-    iso = pd.to_datetime(series, format="%Y-%m-%d", errors="coerce")
-    dmy = pd.to_datetime(series, format="%d/%m/%Y", errors="coerce")
-    return iso.fillna(dmy), int(iso.isna().sum() - (iso.isna() & dmy.isna()).sum())
+def _spelling_inconsistencies(raw: pd.Series) -> int:
+    """Filas cuya escritura difiere de la más frecuente para el mismo valor (mayúsculas, tildes, espacios)."""
+    keys = raw.map(normalize_text)
+    modal = raw.groupby(keys).agg(lambda s: s.value_counts().idxmax())
+    return int((raw != keys.map(modal)).sum())
+
+
+def _examples(values: pd.Series, n: int = 3) -> str:
+    unique = [str(v) for v in pd.unique(values)][:n]
+    return ", ".join(f"'{v}'" for v in unique)
+
+
+def _to_number(series: pd.Series) -> pd.Series:
+    return pd.to_numeric(series.where(series != ""), errors="coerce")
 
 
 def load_sales(path: str | Path) -> SalesDataset:
     path = Path(path)
     if not path.exists():
         raise DataLoadError(f"No existe el archivo de ventas: {path}")
-    raw = pd.read_csv(path, dtype=str, keep_default_na=False)
+    raw = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")  # utf-8-sig: quita el BOM
     df = _rename_columns(raw)
     raw_rows = len(df)
     issues: list[DataQualityIssue] = []
 
-    # 1. Duplicados exactos
-    dups = int(df.duplicated().sum())
-    if dups:
-        df = df.drop_duplicates()
-        issues.append(DataQualityIssue("Registros duplicados exactos", dups, "Se conserva una sola copia."))
+    # 1. Registros duplicados: cada registro_id debe ser una observación única
+    repeated = df["registro_id"].duplicated(keep="first")
+    if repeated.any():
+        identical = df.duplicated(keep="first")
+        conflicting = int((repeated & ~identical).sum())
+        issues.append(DataQualityIssue(
+            f"registro_id repetido ({_examples(df.loc[repeated, 'registro_id'])})", int(repeated.sum()),
+            "Se conserva la primera aparición. "
+            + ("Las copias eran idénticas." if not conflicting else f"{conflicting} copias tenían valores distintos."),
+        ))
+        df = df[~repeated]
 
-    # 2. Valores categóricos inconsistentes (mayúsculas, tildes, espacios)
+    # 2. Escritura inconsistente de categorías (mayúsculas, espacios) y normalización al valor canónico
     for col, canon in CANONICAL_VALUES.items():
         if col not in df.columns:
             continue
-        original = df[col]
-        normalized = original.map(lambda v: canon.get(normalize_text(v), str(v).strip()))
-        changed = int((normalized != original).sum())
-        unknown = sorted(set(normalized) - set(canon.values()))
-        df[col] = normalized
-        if changed:
+        inconsistent = _spelling_inconsistencies(df[col])
+        stripped = df[col].str.strip()
+        df[col] = stripped.map(lambda v: canon.get(normalize_text(v), v))
+        if inconsistent:
             issues.append(DataQualityIssue(
-                f"Valores de '{col}' escritos de forma inconsistente", changed,
-                "Se normalizaron (mayúsculas, tildes y espacios) al valor canónico.",
+                f"Valores de '{col}' con escritura inconsistente (mayúsculas o espacios)", inconsistent,
+                "Se normalizaron al valor canónico."
+                + (" «Brio» y «BRIO» se muestran como Brío, según el diccionario de datos." if col == "marca" else ""),
             ))
+        unknown = sorted(set(df[col]) - set(canon.values()))
         if unknown:
             issues.append(DataQualityIssue(
                 f"Valores desconocidos en '{col}': {unknown}", int(df[col].isin(unknown).sum()),
-                "Se conservan tal cual; revisar el mapeo en schema.py.", impacta_resultados=False,
-            ))
-
-    # 3. Fechas en formatos mixtos
-    df["fecha"], alt_format = _parse_dates(df["fecha"])
-    if alt_format:
-        issues.append(DataQualityIssue("Fechas en formato dd/mm/aaaa", alt_format,
-                                       "Se interpretaron como día/mes/año.", impacta_resultados=False))
-    bad_dates = int(df["fecha"].isna().sum())
-    if bad_dates:
-        df = df[df["fecha"].notna()]
-        issues.append(DataQualityIssue("Fechas ilegibles", bad_dates, "Registros excluidos."))
-
-    # 4. Conversión numérica
-    for col in ["unidades", "precio_lista", "descuento_pct", "ventas_brutas", "ventas_netas",
-                "distribucion_numerica", "promo_competencia"]:
+                "Se conservan tal cual; revisar el mapeo en schema.py.", impacta_resultados=False))
+    for col in ("registro_id", "mes", "punto_venta", "unidades", "ventas_netas"):
         if col in df.columns:
-            df[col] = pd.to_numeric(df[col].replace("", None), errors="coerce")
+            df[col] = df[col].str.strip()
 
-    # 5. Ventas netas vacías: recalculables desde brutas y descuento
-    missing_net = df["ventas_netas"].isna()
-    if missing_net.any():
-        can_fill = missing_net & df.get("ventas_brutas", pd.Series(index=df.index)).notna()
-        if "descuento_pct" in df.columns:
-            df.loc[can_fill, "ventas_netas"] = (
-                df.loc[can_fill, "ventas_brutas"] * (1 - df.loc[can_fill, "descuento_pct"].fillna(0) / 100)
-            ).round()
-        filled = int(can_fill.sum())
-        if filled:
-            issues.append(DataQualityIssue("Ventas netas vacías", filled,
-                                           "Recalculadas como ventas_brutas × (1 − descuento_pct/100)."))
-        still = int(df["ventas_netas"].isna().sum())
-        if still:
-            df = df[df["ventas_netas"].notna()]
-            issues.append(DataQualityIssue("Ventas netas vacías no recalculables", still, "Registros excluidos."))
+    # 3. Meses inválidos (no se pueden asignar a un trimestre)
+    bad_month = ~df["mes"].str.match(MONTH_RE)
+    if bad_month.any():
+        issues.append(DataQualityIssue(
+            f"Mes inválido ({_examples(df.loc[bad_month, 'mes'])})", int(bad_month.sum()),
+            "Excluidas: sin un mes válido no pueden asignarse a T1 ni a T2."))
+        df = df[~bad_month]
 
-    # 6. Ventas netas negativas (no hay columna de devoluciones: se tratan como error de captura)
-    neg = df["ventas_netas"] < 0
-    if neg.any():
-        issues.append(DataQualityIssue("Ventas netas negativas", int(neg.sum()),
-                                       "Excluidas: la base no identifica devoluciones, se asumen error de captura."))
-        df = df[~neg]
+    # 4. Valor neto vacío o no numérico (p. ej. «N/D»): no hay venta que sumar ni forma de imputarla
+    sales = _to_number(df["ventas_netas"])
+    no_sales = sales.isna()
+    if no_sales.any():
+        issues.append(DataQualityIssue(
+            f"Venta neta vacía o no numérica ({_examples(df.loc[no_sales, 'ventas_netas'])})", int(no_sales.sum()),
+            "Excluidas: no se imputa la venta porque no hay política de imputación ni referencia confiable."))
+        df, sales = df[~no_sales], sales[~no_sales]
+    df = df.assign(ventas_netas=sales)
 
-    # 7. Outliers de unidades (probable error de digitación, p. ej. ceros de más)
-    if "unidades" in df.columns and "sku" in df.columns:
-        med = df.groupby(["sku", "canal"])["unidades"].transform("median")
-        outliers = df["unidades"] > OUTLIER_FACTOR * med
-        if outliers.any():
+    # 5. Unidades: vacías o no numéricas se conservan para ventas, pero no suman unidades
+    if "unidades" in df.columns:
+        units = _to_number(df["unidades"])
+    else:
+        units = pd.Series(float("nan"), index=df.index)
+    no_units = units.isna()
+    if no_units.any():
+        issues.append(DataQualityIssue(
+            "Unidades vacías o no numéricas", int(no_units.sum()),
+            "Se conserva la venta; la fila no aporta unidades ni se usa en el precio promedio."))
+    df = df.assign(unidades=units)
+
+    # 6. Movimientos negativos: la base no identifica devoluciones, así que se tratan como error de captura
+    negative = (df["ventas_netas"] < 0) | (df["unidades"] < 0)
+    if negative.any():
+        issues.append(DataQualityIssue(
+            "Ventas o unidades negativas", int(negative.sum()),
+            "Excluidas: el contexto no define cómo interpretar negativos; se asumen error de captura, "
+            "no devolución. Si fueran devoluciones reales, el neto del período sería menor."))
+        df = df[~negative]
+
+    # 7. Coherencia del identificador de punto de venta con el canal y la región declarados
+    code = df["punto_venta"].str.extract(PV_RE) if "punto_venta" in df.columns else None
+    if code is not None:
+        pv_channel = code[1].map(PV_CODE_CHANNEL)
+        pv_region = code[0].map(PV_CODE_REGION)
+        mismatch = (pv_channel.notna() & (pv_channel != df["canal"])) | (pv_region.notna() & (pv_region != df["region"]))
+        if mismatch.any():
             issues.append(DataQualityIssue(
-                "Unidades atípicas (> 10× la mediana del SKU y canal)", int(outliers.sum()),
-                "Excluidas por probable error de digitación; distorsionarían los totales.",
-            ))
-            df = df[~outliers]
+                f"Punto de venta incoherente con el canal o la región ({_examples(df.loc[mismatch, 'registro_id'])})",
+                int(mismatch.sum()),
+                "Se conservan con el canal y la región declarados en las columnas; no se corrige el identificador. "
+                "Si el error estuviera en el canal, cambiaría el desglose por canal."))
 
-    # Columnas derivadas de período
+    # Columnas derivadas, según la convención del contexto: T1 = ene-mar, T2 = abr-jun
     df = df.copy()
-    df["anio"] = df["fecha"].dt.year
-    df["trimestre"] = "T" + df["fecha"].dt.quarter.astype(str) + "-" + df["anio"].astype(str)
-    df["semestre"] = "S" + ((df["fecha"].dt.quarter + 1) // 2).astype(str) + "-" + df["anio"].astype(str)
-    df["mes"] = df["fecha"].dt.strftime("%Y-%m")
-    df = df.sort_values("fecha").reset_index(drop=True)
+    month = df["mes"].str[5:7].astype(int)
+    df["anio"] = df["mes"].str[:4].astype(int)
+    df["trimestre"] = "T" + ((month - 1) // 3 + 1).astype(str) + "-" + df["anio"].astype(str)
+    df["semestre"] = "S" + ((month - 1) // 6 + 1).astype(str) + "-" + df["anio"].astype(str)
+    df = df.sort_values(["mes", "registro_id"]).reset_index(drop=True)
     return SalesDataset(df=df, raw_rows=raw_rows, issues=issues)

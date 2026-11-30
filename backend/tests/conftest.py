@@ -9,26 +9,28 @@ import pytest
 from backend.app.ingestion.csv_loader import load_sales
 from backend.app.llm.client import AssistantMessage, ToolCall
 
-HEADER = ["fecha", "marca", "sku", "region", "canal", "unidades", "precio_lista", "descuento_pct",
-          "ventas_brutas", "ventas_netas", "distribucion_numerica", "promo_competencia"]
+HEADER = ["registro_id", "mes", "marca", "region", "canal", "punto_venta_id", "presentacion", "unidades",
+          "venta_neta_cop"]
 
-# Valores calculables a mano. Brío: Norte T1=1000, T2=800 (-20%); Sur T1=500, T2=450 (-10%).
+# Valores calculables a mano. Brío T1 -> T2: Norte 1000 -> 800 (-20%), Sur 500 -> 450 (-10%); total 1500 -> 1250.
 ROWS = [
-    ["2026-02-02", "Brío", "A", "Norte", "Tradicional", 10, 100, 0, 1000, 1000, 80, 0],
-    ["2026-02-02", "Brío", "A", "Sur", "Tradicional", 5, 100, 0, 500, 500, 80, 0],
-    ["04/05/2026", "BRIO", "A", "norte ", "Tradicional", 8, 100, 0, 800, 800, 70, 0],  # fecha dd/mm, texto sucio
-    ["2026-05-04", "Brío", "A", "Sur", "Tradicional", 5, 100, 10, 500, "", 80, 1],  # neta vacía -> 450
-    ["2026-02-02", "Brío", "A", "Norte", "Tradicional", 10, 100, 0, 1000, 1000, 80, 0],  # duplicado
-    ["2026-05-04", "Brío", "A", "Sur", "Moderno", 5, 100, 0, 500, -500, 80, 1],  # neta negativa
-    ["2026-02-09", "Brío", "A", "Norte", "Tradicional", 5000, 100, 0, 500000, 500000, 80, 0],  # outlier
-    ["2026-02-02", "Vela", "B", "Norte", "Tradicional", 10, 50, 0, 500, 500, 90, 0],
+    ["V1", "2026-01", "Brio", "Norte", "Tradicional", "NO-T-001", "Individual", "10", "1000"],
+    ["V2", "2026-02", "Brio", "Sur", "Tradicional", "SU-T-001", "Individual", "5", "500"],
+    ["V3", "2026-04", "BRIO", "Norte ", "Tradicional", "NO-T-001", "Individual", "8", "800"],  # texto sucio
+    ["V4", "2026-05", "Brio", "Sur", "Moderno ", "SU-M-001", "Familiar", "5", "450"],  # espacio en canal
+    ["V1", "2026-01", "Brio", "Norte", "Tradicional", "NO-T-001", "Individual", "10", "1000"],  # duplicado
+    ["V6", "2026-13", "Brio", "Sur", "Tradicional", "SU-T-001", "Individual", "5", "500"],  # mes inválido
+    ["V7", "2026-05", "Brio", "Sur", "Tradicional", "SU-T-002", "Individual", "-5", "-500"],  # negativo
+    ["V8", "2026-05", "Brio", "Sur", "Tradicional", "SU-T-003", "Individual", "5", "N/D"],  # venta no numérica
+    ["V9", "2026-02", "Luma", "Norte", "Tradicional", "NO-T-001", "Individual", "", "500"],  # unidades vacías
+    ["V10", "2026-03", "Luma", "Norte", "Moderno", "NO-T-002", "Individual", "10", "500"],  # canal vs PV
 ]
 
 
 @pytest.fixture
 def small_csv(tmp_path: Path) -> Path:
     path = tmp_path / "ventas.csv"
-    with path.open("w", newline="", encoding="utf-8") as f:
+    with path.open("w", newline="", encoding="utf-8-sig") as f:  # con BOM, como el archivo real
         writer = csv.writer(f)
         writer.writerow(HEADER)
         writer.writerows(ROWS)

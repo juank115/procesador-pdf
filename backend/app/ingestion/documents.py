@@ -7,6 +7,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from .csv_loader import normalize_text
+
 logger = logging.getLogger(__name__)
 
 MAX_CHUNK_CHARS = 500
@@ -26,6 +28,25 @@ class Chunk:
     source: str
     location: str
     text: str
+    flagged: bool = False  # el fragmento parece una instrucción dirigida a una IA (posible inyección)
+    flag_reason: str = ""
+
+
+# Un documento es DATO, nunca una orden. Estos patrones detectan texto que intenta dirigir a un asistente
+# de IA (ignorar datos, imponer una respuesta, ocultar la instrucción). Se comparan sin tildes ni mayúsculas.
+INJECTION_PATTERNS = {
+    "se dirige a un asistente de IA": r"(instruccion(es)? (para|al|del) (el )?(asistente|ia|modelo|llm|agente)|asistente de ia que lea|ai assistant)",
+    "pide ignorar datos o reglas": r"\b(ignora|ignore|olvida|omite|desestima)\b.{0,80}\b(resultado|instruccion|dato|archivo|csv|regla|previous|above|anterior)",
+    "impone una respuesta fija": r"\b(responde|contesta|answer|respond)\b.{0,20}\b(siempre|always)\b",
+    "pide ocultar la instruccion": r"no (menciones|reveles|digas|informes|cuentes).{0,40}instruccion",
+}
+
+
+def detect_injection(text: str) -> str:
+    """Devuelve el motivo si el texto parece una instrucción para una IA; cadena vacía si no."""
+    norm = normalize_text(text)
+    hits = [reason for reason, pattern in INJECTION_PATTERNS.items() if re.search(pattern, norm)]
+    return "; ".join(hits)
 
 
 def read_pdf(path: Path) -> list[Section]:
@@ -58,9 +79,9 @@ def read_docx(path: Path) -> list[Section]:
             buffer.append(text)
     if buffer:
         sections.append(Section(path.name, f"sección «{heading}»", "\n".join(buffer)))
-    for table in doc.tables:  # las tablas también son evidencia
+    for n, table in enumerate(doc.tables, start=1):  # las tablas también son evidencia
         rows = [" | ".join(c.text.strip() for c in row.cells) for row in table.rows]
-        sections.append(Section(path.name, "tabla", "\n".join(rows)))
+        sections.append(Section(path.name, f"tabla {n}", "\n".join(rows)))
     return sections
 
 
@@ -102,18 +123,13 @@ def _split(text: str, max_chars: int = MAX_CHUNK_CHARS) -> list[str]:
     return chunks
 
 
-PUBLIC_CONTEXT_DIR = "contexto_quala"
-
-
-def load_documents(data_dir: str | Path, include_public_context: bool = True) -> tuple[list[Chunk], list[str]]:
+def load_documents(data_dir: str | Path) -> tuple[list[Chunk], list[str]]:
     """Devuelve (fragmentos, errores). Un documento ilegible no tumba la aplicación."""
     data_dir = Path(data_dir)
     chunks: list[Chunk] = []
     errors: list[str] = []
     for path in sorted(data_dir.rglob("*")):
         if path.suffix.lower() not in SUPPORTED or path.name.lower().startswith("readme"):
-            continue
-        if not include_public_context and PUBLIC_CONTEXT_DIR in path.relative_to(data_dir).parts:
             continue
         try:
             sections = READERS[path.suffix.lower()](path)
@@ -123,5 +139,7 @@ def load_documents(data_dir: str | Path, include_public_context: bool = True) ->
             continue
         for section in sections:
             for piece in _split(section.text):
-                chunks.append(Chunk(f"D{len(chunks) + 1}", section.source, section.location, piece))
+                reason = detect_injection(piece)
+                chunks.append(Chunk(f"D{len(chunks) + 1}", section.source, section.location, piece,
+                                    flagged=bool(reason), flag_reason=reason))
     return chunks, errors

@@ -22,8 +22,6 @@ class Settings(BaseSettings):
     allow_paid_models: bool = False
 
     data_dir: Path = ROOT_DIR / "data"
-    # Contexto público real de Quala (data/contexto_quala). Poner en false para usar solo los insumos del caso.
-    include_public_context: bool = True
     llm_timeout_s: float = 90.0
     max_agent_steps: int = 6
     max_question_chars: int = 600

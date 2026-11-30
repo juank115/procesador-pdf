@@ -52,6 +52,10 @@ class DocumentIndex:
             ranked = [(c, s) for c, s in ranked if normalize_text(source) in normalize_text(c.source)]
         return [(c, float(s)) for c, s in ranked[:k] if s > 0]
 
+    def flagged(self) -> list[Chunk]:
+        """Fragmentos que parecen instrucciones dirigidas a una IA (posible inyección de prompt)."""
+        return [c for c in self.chunks if c.flagged]
+
     def sources(self) -> list[dict]:
         out: dict[str, int] = {}
         for c in self.chunks:

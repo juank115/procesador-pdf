@@ -2,6 +2,7 @@
 
 Ningún número de la respuesta lo calcula el LLM: todos salen de estas funciones, que devuelven
 valores, fórmula, filtros aplicados y cantidad de registros, para que el cálculo sea auditable.
+Convención del contexto de negocio: T1 = ene-mar, T2 = abr-jun; la variación % es (T2 / T1 − 1) × 100.
 """
 
 from __future__ import annotations
@@ -26,29 +27,27 @@ class Metric:
 
 
 METRICS: dict[str, Metric] = {
-    "ventas_netas": Metric("Suma de ventas netas", "Σ ventas_netas", "COP"),
-    "ventas_brutas": Metric("Suma de ventas brutas", "Σ ventas_brutas", "COP"),
-    "unidades": Metric("Suma de unidades vendidas", "Σ unidades", "unidades"),
-    "precio_promedio": Metric("Precio neto promedio por unidad", "Σ ventas_netas / Σ unidades", "COP/unidad"),
-    "descuento_promedio_pct": Metric("Descuento efectivo promedio", "(1 − Σ ventas_netas / Σ ventas_brutas) × 100", "%"),
-    "distribucion_numerica": Metric("Distribución numérica promedio", "promedio(distribucion_numerica)", "%"),
-    "frecuencia_promo_competencia_pct": Metric(
-        "% de registros semanales con promoción de la competencia activa", "promedio(promo_competencia) × 100", "%"),
-    "registros": Metric("Cantidad de registros", "conteo de filas", "filas"),
+    "ventas_netas": Metric("Suma de ventas netas", "Σ venta_neta_cop", "COP"),
+    "unidades": Metric("Suma de unidades vendidas", "Σ unidades (ignora filas sin unidades)", "unidades"),
+    "precio_promedio": Metric("Precio neto promedio por unidad",
+                              "Σ venta_neta_cop / Σ unidades (solo filas con unidades)", "COP/unidad"),
+    "registros": Metric("Cantidad de registros (observaciones)", "conteo de filas", "filas"),
+    "puntos_venta": Metric("Cantidad de puntos de venta distintos", "conteo de punto_venta_id distintos", "puntos"),
 }
+ADDITIVE = {"ventas_netas", "unidades", "registros"}  # permiten calcular el aporte de cada grupo al total
 
 # Nombres legibles para la interfaz
 METRIC_LABELS = {
-    "ventas_netas": "ventas netas", "ventas_brutas": "ventas brutas", "unidades": "unidades vendidas",
-    "precio_promedio": "precio promedio", "descuento_promedio_pct": "descuento promedio",
-    "distribucion_numerica": "distribución en tiendas",
-    "frecuencia_promo_competencia_pct": "promociones de la competencia", "registros": "registros",
+    "ventas_netas": "ventas netas", "unidades": "unidades vendidas", "precio_promedio": "precio promedio",
+    "registros": "registros", "puntos_venta": "puntos de venta",
 }
-DIMENSION_LABELS = {"marca": "marca", "region": "región", "canal": "canal", "sku": "producto", "anio": "año",
-                    "semestre": "semestre", "trimestre": "trimestre", "mes": "mes", "ciudad": "ciudad"}
+DIMENSION_LABELS = {
+    "marca": "marca", "region": "región", "canal": "canal", "presentacion": "presentación",
+    "punto_venta": "punto de venta", "anio": "año", "semestre": "semestre", "trimestre": "trimestre", "mes": "mes",
+}
 
-DIMENSIONS = ["marca", "region", "ciudad", "canal", "sku", "anio", "semestre", "trimestre", "mes"]
-FILTERABLE = ["marca", "region", "ciudad", "canal", "sku"]
+DIMENSIONS = ["marca", "region", "canal", "presentacion", "punto_venta", "mes", "trimestre", "semestre", "anio"]
+FILTERABLE = ["marca", "region", "canal", "presentacion", "punto_venta"]
 
 
 def _compute(df: pd.DataFrame, metric: str) -> float:
@@ -56,29 +55,23 @@ def _compute(df: pd.DataFrame, metric: str) -> float:
         return float("nan")
     if metric == "ventas_netas":
         return float(df["ventas_netas"].sum())
-    if metric == "ventas_brutas":
-        return float(df["ventas_brutas"].sum())
     if metric == "unidades":
         return float(df["unidades"].sum())
     if metric == "precio_promedio":
-        units = df["unidades"].sum()
-        return float(df["ventas_netas"].sum() / units) if units else float("nan")
-    if metric == "descuento_promedio_pct":
-        gross = df["ventas_brutas"].sum()
-        return float((1 - df["ventas_netas"].sum() / gross) * 100) if gross else float("nan")
-    if metric == "distribucion_numerica":
-        return float(df["distribucion_numerica"].mean())
-    if metric == "frecuencia_promo_competencia_pct":
-        return float(df["promo_competencia"].mean() * 100)
+        with_units = df[df["unidades"].notna() & (df["unidades"] > 0)]
+        units = with_units["unidades"].sum()
+        return float(with_units["ventas_netas"].sum() / units) if units else float("nan")
     if metric == "registros":
         return float(len(df))
+    if metric == "puntos_venta":
+        return float(df["punto_venta"].nunique())
     raise AnalyticsError(f"Métrica desconocida '{metric}'. Opciones: {list(METRICS)}")
 
 
 def _round(value: float, metric: str) -> float | int | None:
     if pd.isna(value):
         return None
-    if metric in ("ventas_netas", "ventas_brutas", "unidades", "registros"):
+    if metric in ("ventas_netas", "unidades", "registros", "puntos_venta"):
         return int(round(value))
     return round(value, 2)
 
@@ -100,17 +93,33 @@ _PERIOD_PATTERNS = [
 ]
 
 
-def parse_period(period: str) -> tuple[str, object]:
-    """'T1-2026', '2026Q1', 'S1-2026', '2026-03' o '2026' -> (columna, valor)."""
+def parse_period(period: str, default_year: int | None = None) -> tuple[str, object]:
+    """'T1-2026', 'T1' (año de los datos), 'S1-2026', '2026-03' o '2026' -> (columna, valor)."""
     p = normalize_text(period).replace(" ", "")
+    if default_year is not None:
+        short = re.match(r"^(?:t|q)([1-4])$", p)
+        if short:
+            return "trimestre", f"T{short[1]}-{default_year}"
+        short = re.match(r"^(?:s|h)([12])$", p)
+        if short:
+            return "semestre", f"S{short[1]}-{default_year}"
     for pattern, column, build in _PERIOD_PATTERNS:
         match = pattern.match(p)
         if match:
             return column, build(match)
     raise AnalyticsError(
-        f"Período no reconocido '{period}'. Usa 'T1-2026' (trimestre), 'S1-2026' (semestre), "
+        f"Período no reconocido '{period}'. Usa 'T1' o 'T1-2026' (trimestre), 'S1-2026' (semestre), "
         f"'2026-03' (mes) o '2026' (año)."
     )
+
+
+def _default_year(df: pd.DataFrame) -> int | None:
+    return int(df["anio"].mode().iloc[0]) if "anio" in df.columns and not df.empty else None
+
+
+def canonical_period(df: pd.DataFrame, period: str) -> str:
+    """Etiqueta canónica del período ('T1' -> 'T1-2026'), para que los resultados siempre usen el mismo nombre."""
+    return str(parse_period(period, _default_year(df))[1])
 
 
 def apply_filters(df: pd.DataFrame, filters: dict | None, period: str | None = None) -> pd.DataFrame:
@@ -125,11 +134,13 @@ def apply_filters(df: pd.DataFrame, filters: dict | None, period: str | None = N
         resolved = []
         for v in values:
             if normalize_text(v) not in valid:
-                raise AnalyticsError(f"Valor '{v}' no existe en '{key}'. Valores válidos: {sorted(valid.values())}")
+                shown = sorted(valid.values())
+                shown = shown if len(shown) <= 25 else shown[:25] + ["…"]
+                raise AnalyticsError(f"Valor '{v}' no existe en '{key}'. Valores válidos: {shown}")
             resolved.append(valid[normalize_text(v)])
         out = out[out[key].isin(resolved)]
     if period:
-        column, value = parse_period(period)
+        column, value = parse_period(period, _default_year(df))
         out = out[out[column] == value]
         if out.empty:
             available = sorted(df[column].dropna().unique().tolist())
@@ -182,23 +193,25 @@ def aggregate(df: pd.DataFrame, metric: str, filters: dict | None = None, period
 
 def compare_periods(df: pd.DataFrame, metric: str, period_a: str, period_b: str,
                     filters: dict | None = None, group_by: list[str] | None = None) -> dict:
+    """Compara dos períodos. Con group_by devuelve cada grupo ordenado de mayor caída a mayor alza,
+    con su aporte a la variación total (cuánto de la caída o alza del total explica cada grupo)."""
     if metric not in METRICS:
         raise AnalyticsError(f"Métrica desconocida '{metric}'. Opciones: {list(METRICS)}")
     group_by = _check_group_by(group_by)
+    period_a, period_b = canonical_period(df, period_a), canonical_period(df, period_b)
     data_a = apply_filters(df, filters, period_a)
     data_b = apply_filters(df, filters, period_b)
 
     def summarize(a: pd.DataFrame, b: pd.DataFrame) -> dict:
         va, vb = _compute(a, metric), _compute(b, metric)
-        is_pct = METRICS[metric].unit == "%"
         return {
             f"valor_{period_a}": _round(va, metric),
             f"valor_{period_b}": _round(vb, metric),
             "diferencia": _round(vb - va, metric) if not (pd.isna(va) or pd.isna(vb)) else None,
-            # para métricas que ya son % se reporta la diferencia en puntos porcentuales
-            "variacion_pct": None if is_pct else pct_change(va, vb),
+            "variacion_pct": pct_change(va, vb),
         }
 
+    total = summarize(data_a, data_b)
     rows = []
     if group_by:
         keys_a = {k if isinstance(k, tuple) else (k,): g for k, g in data_a.groupby(group_by)}
@@ -207,18 +220,23 @@ def compare_periods(df: pd.DataFrame, metric: str, period_a: str, period_b: str,
         for key in sorted(set(keys_a) | set(keys_b), key=str):
             rows.append({**{g: _plain(k) for g, k in zip(group_by, key)},
                          **summarize(keys_a.get(key, empty), keys_b.get(key, empty))})
-        sort_key = "variacion_pct" if METRICS[metric].unit != "%" else "diferencia"
-        rows.sort(key=lambda r: (r[sort_key] is None, r[sort_key] if r[sort_key] is not None else 0))
+        if metric in ADDITIVE and total["diferencia"]:
+            for r in rows:
+                r["aporte_a_variacion_total_pct"] = (
+                    round(r["diferencia"] / total["diferencia"] * 100, 1) if r["diferencia"] is not None else None)
+        rows.sort(key=lambda r: (r["variacion_pct"] is None, r["variacion_pct"] if r["variacion_pct"] is not None else 0))
 
     return {
         "operacion": "comparar_periodos",
         "metrica": metric,
         "unidad": METRICS[metric].unit,
-        "formula": f"{METRICS[metric].formula}; variación % = (valor {period_b} − valor {period_a}) / valor {period_a} × 100",
+        "formula": (f"{METRICS[metric].formula}; diferencia = valor {period_b} − valor {period_a}; "
+                    f"variación % = (valor {period_b} / valor {period_a} − 1) × 100"
+                    + ("; aporte = diferencia del grupo / diferencia total × 100" if metric in ADDITIVE else "")),
         "filtros": _describe_filters(filters),
         "periodos": [period_a, period_b],
         "agrupado_por": group_by,
-        "total": summarize(data_a, data_b),
+        "total": total,
         "registros_usados": {period_a: int(len(data_a)), period_b: int(len(data_b))},
         "filas_ordenadas_de_mayor_caida_a_mayor_alza": rows,
     }
@@ -235,74 +253,17 @@ def trend(df: pd.DataFrame, metric: str, granularity: str = "mes", filters: dict
     return result
 
 
-def promo_association(df: pd.DataFrame, period_a: str, period_b: str, brand: str = "Brío") -> dict:
-    """Relación (no causal) entre la actividad promocional de la competencia y la variación de ventas
-    por región. Devuelve los datos y las limitaciones del análisis."""
-    filters = {"marca": brand}
-    sales = compare_periods(df, "ventas_netas", period_a, period_b, filters, ["region"])
-    promo = compare_periods(df, "frecuencia_promo_competencia_pct", period_a, period_b, filters, ["region"])
-    promo_by_region = {r["region"]: r for r in promo["filas_ordenadas_de_mayor_caida_a_mayor_alza"]}
-    rows = []
-    for r in sales["filas_ordenadas_de_mayor_caida_a_mayor_alza"]:
-        p = promo_by_region.get(r["region"], {})
-        rows.append({
-            "region": r["region"],
-            "variacion_ventas_netas_pct": r["variacion_pct"],
-            f"frecuencia_promo_{period_a}_pct": p.get(f"valor_{period_a}"),
-            f"frecuencia_promo_{period_b}_pct": p.get(f"valor_{period_b}"),
-            "cambio_frecuencia_promo_pp": p.get("diferencia"),
-        })
-    pairs = [(r["cambio_frecuencia_promo_pp"], r["variacion_ventas_netas_pct"]) for r in rows
-             if r["cambio_frecuencia_promo_pp"] is not None and r["variacion_ventas_netas_pct"] is not None]
-    corr = None
-    if len(pairs) >= 3:
-        s = pd.DataFrame(pairs, columns=["promo", "ventas"])
-        value = s["promo"].corr(s["ventas"])
-        corr = None if pd.isna(value) else round(float(value), 2)
-
-    # Dentro del período B, cada región contra sí misma: semanas con vs. sin promo de la competencia
-    # (comparar entre regiones mezclaría tamaños de mercado distintos).
-    data_b = apply_filters(df, filters, period_b)
-    weekly = data_b.groupby(["region", "fecha", "promo_competencia"], as_index=False)["ventas_netas"].sum()
-    within = []
-    for region, part in weekly.groupby("region"):
-        with_promo = part[part["promo_competencia"] == 1]["ventas_netas"]
-        without = part[part["promo_competencia"] == 0]["ventas_netas"]
-        within.append({
-            "region": region,
-            "n_semanas_con_promo": int(len(with_promo)),
-            "n_semanas_sin_promo": int(len(without)),
-            "venta_semanal_con_promo": _round(with_promo.mean(), "ventas_netas") if len(with_promo) else None,
-            "venta_semanal_sin_promo": _round(without.mean(), "ventas_netas") if len(without) else None,
-            "diferencia_pct": pct_change(without.mean(), with_promo.mean())
-            if len(with_promo) and len(without) else None,
-        })
-    return {
-        "operacion": "asociacion_promociones_competencia",
-        "marca": brand,
-        "periodos": [period_a, period_b],
-        "por_region": rows,
-        "correlacion_pearson_regiones": corr,
-        "n_regiones": len(pairs),
-        f"semanas_con_vs_sin_promo_{period_b}_por_region": within,
-        "formula": "correlación de Pearson entre cambio de frecuencia de promo (pp) y variación % de ventas netas por región",
-        "limitaciones": [
-            "Es una asociación observacional; no demuestra causalidad.",
-            f"Solo {len(pairs)} regiones: la correlación es muy inestable.",
-            "No controla otros factores simultáneos (precio, disponibilidad, logística).",
-            "La regiones con promo de la competencia también difieren en tamaño, canal y otros eventos.",
-        ],
-    }
-
-
 def dataset_overview(df: pd.DataFrame) -> dict:
     return {
-        "fecha_min": df["fecha"].min().date().isoformat() if len(df) else None,
-        "fecha_max": df["fecha"].max().date().isoformat() if len(df) else None,
+        "mes_inicial": str(df["mes"].min()) if len(df) else None,
+        "mes_final": str(df["mes"].max()) if len(df) else None,
         "registros": int(len(df)),
         "valores": {d: sorted(map(str, df[d].dropna().unique()))
-                    for d in ["marca", "region", "ciudad", "canal", "sku"] if d in df.columns},
+                    for d in ["marca", "region", "canal", "presentacion"] if d in df.columns},
+        "puntos_venta": int(df["punto_venta"].nunique()) if "punto_venta" in df.columns else 0,
         "trimestres": sorted(df["trimestre"].unique(), key=lambda t: (t[-4:], t[:2])),
+        "convencion": ("T1 = enero-marzo, T2 = abril-junio, T3 = julio-septiembre, T4 = octubre-diciembre; "
+                       "variación % = (período final / período inicial − 1) × 100"),
     }
 
 
