@@ -47,7 +47,7 @@ def test_invalid_inputs_give_actionable_errors(small_dataset):
     with pytest.raises(m.AnalyticsError, match="Métrica desconocida"):
         m.aggregate(small_dataset.df, "margen")
     with pytest.raises(m.AnalyticsError, match="agrupar"):
-        m.aggregate(small_dataset.df, "ventas_netas", group_by=["ciudad"])
+        m.aggregate(small_dataset.df, "ventas_netas", group_by=["barrio"])
 
 
 def test_pct_change_edge_cases():

@@ -20,6 +20,11 @@ DOC_NAMES = {
     "observaciones_pdv": "Visitas a puntos de venta",
     "reporte_comercial": "Reporte comercial",
     "resumen_mercado": "Resumen de mercado",
+    "encuesta_tenderos": "Encuesta a tenderos",
+    "acta_comite_comercial": "Acta del comité comercial",
+    "quala_perfil_publico": "Perfil público de Quala",
+    "quala_financiero_publico": "Cifras financieras públicas de Quala",
+    "mercado_canales_colombia": "Canales del mercado colombiano",
 }
 
 

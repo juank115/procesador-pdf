@@ -45,10 +45,10 @@ METRIC_LABELS = {
     "frecuencia_promo_competencia_pct": "promociones de la competencia", "registros": "registros",
 }
 DIMENSION_LABELS = {"marca": "marca", "region": "región", "canal": "canal", "sku": "producto", "anio": "año",
-                    "semestre": "semestre", "trimestre": "trimestre", "mes": "mes"}
+                    "semestre": "semestre", "trimestre": "trimestre", "mes": "mes", "ciudad": "ciudad"}
 
-DIMENSIONS = ["marca", "region", "canal", "sku", "anio", "semestre", "trimestre", "mes"]
-FILTERABLE = ["marca", "region", "canal", "sku"]
+DIMENSIONS = ["marca", "region", "ciudad", "canal", "sku", "anio", "semestre", "trimestre", "mes"]
+FILTERABLE = ["marca", "region", "ciudad", "canal", "sku"]
 
 
 def _compute(df: pd.DataFrame, metric: str) -> float:
@@ -300,7 +300,8 @@ def dataset_overview(df: pd.DataFrame) -> dict:
         "fecha_min": df["fecha"].min().date().isoformat() if len(df) else None,
         "fecha_max": df["fecha"].max().date().isoformat() if len(df) else None,
         "registros": int(len(df)),
-        "valores": {d: sorted(map(str, df[d].dropna().unique())) for d in ["marca", "region", "canal", "sku"]},
+        "valores": {d: sorted(map(str, df[d].dropna().unique()))
+                    for d in ["marca", "region", "ciudad", "canal", "sku"] if d in df.columns},
         "trimestres": sorted(df["trimestre"].unique(), key=lambda t: (t[-4:], t[:2])),
     }
 

@@ -9,7 +9,19 @@ Aplicación de IA para que un analista haga preguntas en lenguaje natural sobre 
 - **Evidencia de pruebas:** [docs/evidencia_pruebas.txt](docs/evidencia_pruebas.txt) y el badge de CI
 - **Comparación de modelos LLM gratuitos:** [docs/benchmark_modelos.md](docs/benchmark_modelos.md)
 
-> **Datos mockup.** Los insumos reales de la prueba aún no estaban disponibles. `data/` contiene 5 archivos **sintéticos** generados por [`scripts/generate_sample_data.py`](scripts/generate_sample_data.py) con semilla fija: un CSV de 3.960 registros y 4 documentos (2 PDF, 1 Word y 1 Markdown). Se plantaron inconsistencias de datos y contradicciones entre fuentes a propósito. Para usar los datos reales basta con reemplazar los archivos de `data/` y, si cambian los nombres de columna, ajustar [`backend/app/ingestion/schema.py`](backend/app/ingestion/schema.py).
+> **Datos.** `data/` combina dos tipos de información, separados de forma explícita:
+> 1. **Caso Brío (sintético):** generado por [`scripts/generate_sample_data.py`](scripts/generate_sample_data.py) con semilla fija.
+>    - Una base de ventas de **7.860 registros semanales**, de enero de 2025 a junio de 2026 (6 trimestres), por marca, producto, región, ciudad y canal.
+>    - **6 documentos:** 3 PDF, 2 Word y 1 Markdown (investigación de consumidor, visitas a puntos de venta, reporte comercial, resumen de mercado, encuesta a tenderos y acta del comité comercial).
+>    - Inconsistencias y contradicciones plantadas a propósito.
+> 2. **Contexto público real** (`data/contexto_quala/`):
+>    - perfil corporativo de Quala, obtenido con un scraping respetuoso de quala.com.co ([`scripts/scrape_quala.py`](scripts/scrape_quala.py)) y de Wikipedia;
+>    - cifras financieras 2023-2025 publicadas a partir de datos de la Superintendencia de Sociedades;
+>    - estructura de canales del consumo masivo en Colombia (NielsenIQ y Statista vía prensa).
+>
+>    Está redactado con palabras propias, con fuente y fecha de consulta. El agente lo usa solo como contexto y no mezcla esas cifras con las del caso. Los clientes reales de Quala no son públicos, así que no se incluyen ventas atribuidas a empresas reales.
+>
+> Para usar los insumos reales de la prueba basta con reemplazar los archivos del caso en `data/` y ajustar [`backend/app/ingestion/schema.py`](backend/app/ingestion/schema.py) si cambian las columnas.
 
 ## Cómo funciona (resumen)
 
@@ -47,7 +59,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/streamlit run streamlit_app.py
 ```
 
-Otros comandos: `make data` regenera los insumos mockup y `make bench` compara modelos gratuitos sobre las consultas de referencia.
+Otros comandos: `make data` regenera los insumos sintéticos del caso y `make bench` compara modelos gratuitos sobre las consultas de referencia.
 
 ## Pruebas
 

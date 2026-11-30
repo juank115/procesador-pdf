@@ -50,14 +50,16 @@ st.html(render.header(settings.llm_configured))
 # ------------------------------------------------------------------------------------ sidebar
 with st.sidebar:
     st.markdown("## Sobre los datos")
-    st.caption("Información que usa la app para responder. Los datos son de prueba (sintéticos).")
+    st.caption("Información que usa la app para responder. El caso Brío / Almena Foods es sintético; "
+               "los documentos de contexto sobre Quala y el mercado colombiano son públicos y reales, con su fuente.")
     overview = m.dataset_overview(kb.sales.df)
     report = kb.sales.quality_report()
     st.caption(f"{report['filas_validas']:,} registros válidos de {report['filas_originales']:,} · "
                f"{overview['fecha_min']} a {overview['fecha_max']}".replace(",", "."))
     st.markdown("**Trimestres:** " + ", ".join(overview["trimestres"]))
-    for key in ("region", "canal", "marca"):
-        st.markdown(f"**{key.capitalize()}:** " + ", ".join(overview["valores"][key]))
+    for key in ("region", "ciudad", "canal", "marca"):
+        if key in overview["valores"]:
+            st.markdown(f"**{key.capitalize()}:** " + ", ".join(overview["valores"][key]))
     st.markdown("### Limpieza aplicada")
     st.caption("Problemas encontrados en la base de ventas y cómo se corrigieron.")
     st.dataframe(

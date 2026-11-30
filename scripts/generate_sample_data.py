@@ -22,6 +22,10 @@ from pathlib import Path
 SEED = 20260630
 
 REGIONES = ["Norte", "Centro", "Sur", "Oriente", "Occidente"]
+# Ciudad sede de cada región: inspirada en los distritos de distribución públicos de Quala
+# (Barranquilla, Bogotá, Cali, Bucaramanga, Medellín). Las ventas siguen siendo sintéticas.
+CIUDAD_REGION = {"Norte": "Barranquilla", "Centro": "Bogotá", "Sur": "Cali", "Oriente": "Bucaramanga",
+                 "Occidente": "Medellín"}
 CANALES = ["Tradicional", "Moderno", "Mayorista", "E-commerce"]
 MARCAS_SKU = {
     "Brío": ["Brío Original 500g", "Brío Light 400g"],
@@ -49,7 +53,7 @@ PROMO_PROB = {
 }
 
 COLUMNAS = [
-    "fecha", "marca", "sku", "region", "canal", "unidades", "precio_lista",
+    "fecha", "marca", "sku", "region", "ciudad", "canal", "unidades", "precio_lista",
     "descuento_pct", "ventas_brutas", "ventas_netas", "distribucion_numerica", "promo_competencia",
 ]
 
@@ -60,10 +64,10 @@ def _trimestre(d: date) -> str:
     return "T4"
 
 
-def generar_ventas(rng: random.Random) -> list[dict]:
+def generar_ventas(rng: random.Random, inicio: date = date(2025, 10, 6), n_semanas: int = 39) -> list[dict]:
+    """Por defecto: oct-2025 a jun-2026 (el caso original). Con otros parámetros genera historia previa."""
     filas: list[dict] = []
-    inicio = date(2025, 10, 6)  # lunes
-    semanas = [inicio + timedelta(weeks=i) for i in range(39)]  # hasta finales de junio 2026
+    semanas = [inicio + timedelta(weeks=i) for i in range(n_semanas)]
     for semana in semanas:
         trim = _trimestre(semana)
         for region in REGIONES:
@@ -91,7 +95,8 @@ def generar_ventas(rng: random.Random) -> list[dict]:
                         netas = round(brutas * (1 - desc / 100))
                         filas.append({
                             "fecha": semana.isoformat(), "marca": marca, "sku": sku,
-                            "region": region, "canal": canal, "unidades": unidades,
+                            "region": region, "ciudad": CIUDAD_REGION[region], "canal": canal,
+                            "unidades": unidades,
                             "precio_lista": precio, "descuento_pct": desc,
                             "ventas_brutas": brutas, "ventas_netas": netas,
                             "distribucion_numerica": round(dist, 1),
@@ -238,6 +243,52 @@ la demanda.
 """
 
 
+ENCUESTA_TENDEROS = [
+    ("Encuesta a tenderos — Desempeño de Brío en el canal tradicional", None),
+    ("Encuesta telefónica a 320 tenderos clientes de Almena Foods, realizada del 2 al 13 de junio de 2026. "
+     "Datos sintéticos generados para evaluación.", "meta"),
+    ("Muestra", "h"),
+    ("Barranquilla (Norte) 80, Bogotá (Centro) 80, Cali (Sur) 60, Medellín (Occidente) 60 y "
+     "Bucaramanga (Oriente) 40 tenderos. Margen de error total ±5,5 pp.", None),
+    ("Abastecimiento", "h"),
+    ("El 64% de los tenderos de Barranquilla reportó que el pedido de Brío llegó tarde o incompleto al "
+     "menos dos veces entre abril y mayo, frente a un 18% en promedio en las demás ciudades. Varios "
+     "tenderos de Barranquilla afirmaron haber reemplazado Brío por otras marcas disponibles en la "
+     "visita del distribuidor.", None),
+    ("Precio", "h"),
+    ("El 52% de los tenderos afirma que sus clientes se quejan del nuevo precio de Brío Original. El "
+     "margen del tendero no cambió con el alza, lo que reduce el incentivo para recomendar el producto.", None),
+    ("Competencia", "h"),
+    ("Solo el 11% de los tenderos menciona promociones de Kriko en su tienda; la actividad de Kriko se "
+     "concentra en supermercados de cadena, no en tiendas de barrio.", None),
+    ("Limitaciones", "h"),
+    ("Respuestas declaradas por los tenderos; no se validaron con registros de entregas. La muestra de "
+     "Bucaramanga (40) es pequeña.", None),
+]
+
+ACTA_COMITE = [
+    ("Acta — Comité comercial Almena Foods, 28 de mayo de 2026", "title"),
+    ("Documento interno sintético generado para evaluación.", None),
+    ("Asistentes", "h"),
+    ("Gerencia comercial, mercadeo de Brío, logística, finanzas y dos jefes regionales (Norte y Centro).", None),
+    ("Diagnóstico presentado por mercadeo", "h"),
+    ("Mercadeo atribuye la caída de Brío principalmente a la campaña 2x1 de Kriko y propone igualarla en "
+     "Centro. Señala que el alza de precio de abril estaba alineada con la inflación de costos.", None),
+    ("Posición de logística", "h"),
+    ("Logística informa que el cambio de operador en la zona Norte generó una tasa de pedidos incompletos "
+     "del 23% en abril y del 17% en mayo (histórico: 4%). Se espera normalizar en julio.", None),
+    ("Posición de finanzas", "h"),
+    ("Finanzas advierte que un 2x1 nacional costaría cerca de 1,4 veces el margen bruto mensual de Brío y "
+     "pide evidencia de que la promoción de Kriko explica la caída antes de aprobarlo.", None),
+    ("Decisiones", "h"),
+    ("1. Analizar la caída por región y canal antes de definir la respuesta promocional. "
+     "2. Priorizar la normalización del abastecimiento en Norte. "
+     "3. Evaluar una promoción táctica solo en las cadenas de Centro y Sur.", None),
+    ("Pendientes", "h"),
+    ("No hay acuerdo sobre la causa principal de la caída; queda pendiente el análisis con datos.", None),
+]
+
+
 def escribir_pdf(bloques: list[tuple[str, str | None]], path: Path) -> None:
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import getSampleStyleSheet
@@ -249,7 +300,7 @@ def escribir_pdf(bloques: list[tuple[str, str | None]], path: Path) -> None:
         if i == 0:
             story.append(Paragraph(texto, styles["Title"]))
         elif tipo == "h":
-            if texto.startswith("3.") or texto == "Precios":
+            if texto.startswith("3.") or texto in ("Precios", "Competencia"):
                 story.append(PageBreak())  # fuerza varias páginas para citar por página
             story.append(Paragraph(texto, styles["Heading2"]))
         elif tipo == "meta":
@@ -282,12 +333,17 @@ def main() -> None:
     rng = random.Random(SEED)
 
     filas = plantar_inconsistencias(generar_ventas(rng), rng)
+    # Historia adicional (ene-sep 2025) con otra semilla: no altera las filas ni cifras del caso original.
+    historia = generar_ventas(random.Random(SEED + 1), inicio=date(2025, 1, 6), n_semanas=39)
+    filas = historia + filas
     escribir_csv(filas, out / "ventas_brio.csv")
     escribir_pdf(INVESTIGACION, out / "investigacion_consumidor.pdf")
     escribir_pdf(MERCADO, out / "resumen_mercado.pdf")
     escribir_docx(OBSERVACIONES_PDV, out / "observaciones_pdv.docx")
     (out / "reporte_comercial.md").write_text(REPORTE_COMERCIAL, encoding="utf-8")
-    print(f"{len(filas)} filas de ventas y 4 documentos escritos en {out}")
+    escribir_pdf(ENCUESTA_TENDEROS, out / "encuesta_tenderos.pdf")
+    escribir_docx(ACTA_COMITE, out / "acta_comite_comercial.docx")
+    print(f"{len(filas)} filas de ventas y 6 documentos escritos en {out}")
 
 
 if __name__ == "__main__":

@@ -29,7 +29,8 @@ con los datos. Para afirmaciones sobre promociones de la competencia usa asociac
 6. Cita en "fuentes" SOLO los id_evidencia devueltos por las herramientas (C1, D3, Q1...).
 7. Si la pregunta no se puede responder con la información disponible, dilo en "informacion_insuficiente".
 8. Si un resultado de herramienta trae "error", corrige los parámetros y vuelve a intentar.
-9. Escribe en español. Dinero en pesos con separador de miles con punto (ej. 265.311.750) o en millones \
+9. Almena Foods y Brío son un caso de estudio con datos sintéticos. Los documentos de la carpeta contexto_quala (perfil, cifras financieras y canales de Quala y del mercado colombiano) son contexto público REAL: úsalos solo como contexto, cítalos como tal y nunca mezcles sus cifras con las ventas de Brío ni los presentes como causa demostrada.
+10. Escribe en español. Dinero en pesos con separador de miles con punto (ej. 265.311.750) o en millones \
 con una cifra decimal (ej. 265,3 millones). Porcentajes con coma decimal (ej. -23,1%).
 
 ## Formato de la respuesta final

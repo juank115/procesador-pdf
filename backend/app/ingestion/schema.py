@@ -11,6 +11,7 @@ COLUMN_ALIASES: dict[str, list[str]] = {
     "marca": ["marca", "brand"],
     "sku": ["sku", "producto", "referencia"],
     "region": ["region", "región", "zona"],
+    "ciudad": ["ciudad", "city", "distrito"],
     "canal": ["canal", "channel"],
     "unidades": ["unidades", "units", "cantidad"],
     "precio_lista": ["precio_lista", "precio", "price"],
