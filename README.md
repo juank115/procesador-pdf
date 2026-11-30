@@ -17,9 +17,10 @@ Aplicación de IA para que un analista haga preguntas en lenguaje natural sobre 
 > 2. **Contexto público real** (`data/contexto_quala/`):
 >    - perfil corporativo de Quala, obtenido con un scraping respetuoso de quala.com.co ([`scripts/scrape_quala.py`](scripts/scrape_quala.py)) y de Wikipedia;
 >    - cifras financieras 2023-2025 publicadas a partir de datos de la Superintendencia de Sociedades;
+>    - clientes con evidencia pública: minoristas cuyas tiendas en línea venden productos de Quala (Éxito, Olímpica, Makro, Rappi, Pal Ahorro), sin cifras por cliente porque no son públicas;
 >    - estructura de canales del consumo masivo en Colombia (NielsenIQ y Statista vía prensa).
 >
->    Está redactado con palabras propias, con fuente y fecha de consulta. El agente lo usa solo como contexto y no mezcla esas cifras con las del caso. Los clientes reales de Quala no son públicos, así que no se incluyen ventas atribuidas a empresas reales.
+>    Está redactado con palabras propias, con fuente y fecha de consulta. El agente lo usa solo como contexto y no mezcla esas cifras con las del caso. La lista completa de clientes de Quala y sus ventas por cliente no son públicas: solo se registran los clientes comprobables y nunca se inventan cifras atribuidas a empresas reales.
 >
 > Para usar los insumos reales de la prueba basta con reemplazar los archivos del caso en `data/` y ajustar [`backend/app/ingestion/schema.py`](backend/app/ingestion/schema.py) si cambian las columnas.
 

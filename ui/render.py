@@ -25,6 +25,7 @@ DOC_NAMES = {
     "quala_perfil_publico": "Perfil público de Quala",
     "quala_financiero_publico": "Cifras financieras públicas de Quala",
     "mercado_canales_colombia": "Canales del mercado colombiano",
+    "quala_clientes_publicos": "Clientes públicos de Quala",
 }
 
 

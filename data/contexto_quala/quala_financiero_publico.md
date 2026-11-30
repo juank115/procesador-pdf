@@ -29,3 +29,11 @@ Fuente: Capitalia (https://capitalia.ai/empresas/quala-s-a-860074450). Capitalia
 - Es una fuente secundaria que procesa datos oficiales. Para decisiones formales conviene verificar contra los estados financieros publicados por la Superintendencia de Sociedades.
 - Son cifras individuales de la sociedad colombiana. No incluyen las operaciones de otros países.
 - Las variaciones de margen y utilidad entre años no tienen explicación causal en la fuente. Atribuirles una causa sería una hipótesis.
+
+## Cómo verificar en la fuente oficial
+
+Quala S.A. reporta a la **Superintendencia de Sociedades**, no a la Superintendencia Financiera (que vigila bancos, aseguradoras y otras entidades financieras). Los estados financieros oficiales se consultan gratis en el **SIIS (Sistema Integrado de Información Societaria)**:
+
+1. Entrar a la consulta de estados financieros históricos: https://supersociedades.gov.co/web/asuntos-economicos-societarios/estados-financieros-historicos
+2. En el SIIS, buscar la sociedad por NIT **860074450** (sin dígito de verificación) o por nombre "QUALA S.A.".
+3. Elegir el año y el tipo de reporte: estados individuales o consolidados, bajo NIIF desde 2015. La opción "Reportes masivos" permite descargar la información de todas las sociedades por año, desde 1995.
