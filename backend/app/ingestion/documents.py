@@ -102,13 +102,18 @@ def _split(text: str, max_chars: int = MAX_CHUNK_CHARS) -> list[str]:
     return chunks
 
 
-def load_documents(data_dir: str | Path) -> tuple[list[Chunk], list[str]]:
+PUBLIC_CONTEXT_DIR = "contexto_quala"
+
+
+def load_documents(data_dir: str | Path, include_public_context: bool = True) -> tuple[list[Chunk], list[str]]:
     """Devuelve (fragmentos, errores). Un documento ilegible no tumba la aplicación."""
     data_dir = Path(data_dir)
     chunks: list[Chunk] = []
     errors: list[str] = []
     for path in sorted(data_dir.rglob("*")):
         if path.suffix.lower() not in SUPPORTED or path.name.lower().startswith("readme"):
+            continue
+        if not include_public_context and PUBLIC_CONTEXT_DIR in path.relative_to(data_dir).parts:
             continue
         try:
             sections = READERS[path.suffix.lower()](path)

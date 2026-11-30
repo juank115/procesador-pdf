@@ -22,6 +22,8 @@ Aplicación de IA para que un analista haga preguntas en lenguaje natural sobre 
 >
 >    Está redactado con palabras propias, con fuente y fecha de consulta. El agente lo usa solo como contexto y no mezcla esas cifras con las del caso. La lista completa de clientes de Quala y sus ventas por cliente no son públicas: solo se registran los clientes comprobables y nunca se inventan cifras atribuidas a empresas reales.
 >
+> El contexto público se puede desactivar con `INCLUDE_PUBLIC_CONTEXT=false` (en `.env` o en los Secrets) para trabajar solo con los insumos del caso.
+>
 > Para usar los insumos reales de la prueba basta con reemplazar los archivos del caso en `data/` y ajustar [`backend/app/ingestion/schema.py`](backend/app/ingestion/schema.py) si cambian las columnas.
 
 ## Cómo funciona (resumen)

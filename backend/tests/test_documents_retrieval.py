@@ -50,3 +50,13 @@ def test_bm25_ranks_relevant_chunk_first(tmp_path):
 
 def test_tokenize_ignores_accents_and_stopwords():
     assert tokenize("Las promociones de la Región") == tokenize("promocion region")
+
+
+def test_public_context_can_be_excluded(tmp_path):
+    (tmp_path / "caso.md").write_text("# Caso\nVentas de Brío.\n", encoding="utf-8")
+    (tmp_path / "contexto_quala").mkdir()
+    (tmp_path / "contexto_quala" / "perfil.md").write_text("# Perfil\nContexto real.\n", encoding="utf-8")
+    with_ctx, _ = load_documents(tmp_path)
+    without_ctx, _ = load_documents(tmp_path, include_public_context=False)
+    assert {c.source for c in with_ctx} == {"caso.md", "perfil.md"}
+    assert {c.source for c in without_ctx} == {"caso.md"}
