@@ -20,9 +20,7 @@ env
 .env.*
 !.env.example
 
-# Frontend
-node_modules/
-frontend/dist/
-.vercel
+# Streamlit (la key en despliegue va en Secrets, nunca en el repo)
+.streamlit/secrets.toml
 *.tsbuildinfo
 .vscode/

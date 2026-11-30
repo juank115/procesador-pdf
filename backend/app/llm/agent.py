@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import time
+from typing import Callable
 
 from ..analytics import metrics as m
 from ..analytics.tools import TOOL_SCHEMAS, ToolContext
@@ -13,6 +15,33 @@ from .guardrails import parse_answer, strip_invalid_sources, verify_answer
 from .schemas import LLMAnswer
 
 logger = logging.getLogger(__name__)
+
+# on_event(tipo, detalle): tipo ∈ {"pensando", "herramienta", "verificando", "corrigiendo"}
+EventCallback = Callable[[str, str], None]
+
+
+def describe_tool(name: str, arguments: str) -> str:
+    """Descripción legible de una llamada a herramienta, para mostrar el progreso en la UI."""
+    try:
+        a = json.loads(arguments) if arguments else {}
+    except json.JSONDecodeError:
+        a = {}
+    if not isinstance(a, dict):
+        a = {}
+    if name == "comparar_periodos":
+        grupo = f" por {', '.join(a.get('agrupar_por') or [])}" if a.get("agrupar_por") else ""
+        return f"Comparando {a.get('metrica', '')} {a.get('periodo_a', '')} vs {a.get('periodo_b', '')}{grupo}"
+    if name == "agregar":
+        return f"Calculando {a.get('metrica', '')}" + (f" en {a['periodo']}" if a.get("periodo") else "")
+    if name == "tendencia":
+        return f"Tendencia de {a.get('metrica', '')} por {a.get('granularidad', 'mes')}"
+    if name == "asociacion_promociones_competencia":
+        return "Analizando promociones de la competencia vs ventas por región"
+    if name == "buscar_documentos":
+        return f"Buscando en documentos: «{a.get('consulta', '')}»"
+    if name == "reporte_calidad_datos":
+        return "Revisando la calidad de los datos"
+    return f"Ejecutando {name}"
 
 
 class AnalystAgent:
@@ -24,8 +53,16 @@ class AnalystAgent:
         metrics = {k: v.description for k, v in m.METRICS.items()}
         return prompts.build_system_prompt(m.dataset_overview(ctx.df), metrics, ctx.index.sources())
 
-    def answer(self, question: str, ctx: ToolContext) -> dict:
+    def answer(self, question: str, ctx: ToolContext, on_event: EventCallback | None = None) -> dict:
         started = time.perf_counter()
+
+        def emit(kind: str, detail: str) -> None:
+            if on_event:
+                try:
+                    on_event(kind, detail)
+                except Exception:  # noqa: BLE001 - la UI nunca debe romper el análisis
+                    logger.exception("Fallo en on_event")
+
         messages: list[dict] = [
             {"role": "system", "content": self._system_prompt(ctx)},
             {"role": "user", "content": question},
@@ -40,6 +77,7 @@ class AnalystAgent:
             tools = TOOL_SCHEMAS if step < self.max_steps else None
             if tools is None and messages[-1].get("content") != prompts.FINAL_NOW:
                 messages.append({"role": "user", "content": prompts.FINAL_NOW})
+            emit("pensando", "El modelo está analizando la evidencia")
             reply = self.llm.complete(messages, tools)
             model_used = reply.model or model_used
             usage["llamadas_llm"] += 1
@@ -50,6 +88,7 @@ class AnalystAgent:
             if reply.tool_calls and tools:
                 messages.append(reply.to_message())
                 for call in reply.tool_calls:
+                    emit("herramienta", describe_tool(call.name, call.arguments))
                     messages.append(to_tool_message(call, ctx.run(call.name, call.arguments)))
                 continue
 
@@ -66,11 +105,13 @@ class AnalystAgent:
                 messages += [reply.to_message(), {"role": "user", "content": prompts.REQUIRE_JSON}]
                 continue
 
+            emit("verificando", "Verificando que cada cifra exista en la evidencia")
             evidence = {k: v.to_dict() for k, v in ctx.evidence.items()}
             verification = verify_answer(parsed, evidence)
             final = parsed
             if verification.numeros_no_verificados and not repaired:
                 repaired = True
+                emit("corrigiendo", f"Cifras sin respaldo: {', '.join(verification.numeros_no_verificados)}; pidiendo corrección")
                 messages += [reply.to_message(),
                              {"role": "user", "content": prompts.repair_numbers(verification.numeros_no_verificados)}]
                 continue

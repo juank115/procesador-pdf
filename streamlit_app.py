@@ -1,0 +1,141 @@
+"""Analista Brío — interfaz Streamlit con estilo Apple.
+
+Ejecutar:  streamlit run streamlit_app.py
+"""
+
+from __future__ import annotations
+
+import uuid
+
+import streamlit as st
+
+from backend.app import service
+from backend.app.analytics import metrics as m
+from backend.app.config import get_settings
+from backend.app.knowledge import get_knowledge
+from backend.app.llm.client import LLMError
+from ui import render
+
+SUGGESTIONS = [
+    ("Cuantitativo", "¿Cuál fue la región con mayor caída porcentual en ventas netas de Brío entre T1 y T2 de 2026? "
+                     "Muestra los valores y el cálculo."),
+    ("Integrado", "¿Qué hallazgos de consumidor y observaciones comerciales podrían ayudar a explicar el deterioro "
+                  "de Brío?"),
+    ("Contraste", "¿Son consistentes las principales conclusiones del reporte comercial con los datos de ventas?"),
+    ("Confiabilidad", "¿Podemos afirmar que las promociones de la competencia causaron la caída de ventas? "
+                      "¿Qué evidencia lo sustenta o limita?"),
+]
+EVENT_ICONS = {"pensando": "◌", "herramienta": "→", "verificando": "✓", "corrigiendo": "⚠"}
+
+st.set_page_config(page_title="Analista Brío", page_icon="📊", layout="centered",
+                   initial_sidebar_state="collapsed")
+st.html(render.css())
+
+
+@st.cache_resource(show_spinner="Cargando ventas y documentos…")
+def knowledge():
+    return get_knowledge()
+
+
+try:
+    kb = knowledge()
+except Exception as exc:  # noqa: BLE001 - se muestra al usuario en vez de una traza
+    st.error(f"No se pudieron cargar los datos: {exc}")
+    st.stop()
+
+settings = get_settings()
+st.html(render.header(settings.models[0] if settings.models else "sin modelo", len(kb.sales.df),
+                      len(kb.index.chunks), settings.llm_configured))
+
+# ------------------------------------------------------------------------------------ sidebar
+with st.sidebar:
+    st.markdown("## Datos y fuentes")
+    overview = m.dataset_overview(kb.sales.df)
+    report = kb.sales.quality_report()
+    st.caption(f"{report['filas_validas']:,} registros válidos de {report['filas_originales']:,} · "
+               f"{overview['fecha_min']} a {overview['fecha_max']}".replace(",", "."))
+    st.markdown("**Trimestres:** " + ", ".join(overview["trimestres"]))
+    for key in ("region", "canal", "marca"):
+        st.markdown(f"**{key.capitalize()}:** " + ", ".join(overview["valores"][key]))
+    st.markdown("### Calidad de datos")
+    st.dataframe(
+        [{"Problema": p["problema"], "Filas": p["filas_afectadas"], "Tratamiento": p["tratamiento"]}
+         for p in report["problemas"]],
+        hide_index=True, width="stretch",
+    )
+    st.markdown("### Documentos indexados")
+    st.dataframe(kb.index.sources(), hide_index=True, width="stretch")
+    for err in kb.document_errors:
+        st.warning(f"No se pudo leer: {err}")
+    st.caption(f"Modelo: {', '.join(settings.models) or '—'}")
+
+# ------------------------------------------------------------------------------------ estado
+if "turns" not in st.session_state:
+    st.session_state.turns = []
+turns: list[dict] = st.session_state.turns
+
+
+def render_evidence(turn: dict) -> None:
+    data = turn["data"]
+    cited = [e for e in data["evidencia"] if e["citada"]]
+    with st.expander(f"Evidencia · {len(cited)} citada · {len(data['evidencia'])} consultada"):
+        show_all = st.toggle("Mostrar también la evidencia consultada pero no citada", key=f"all_{turn['id']}")
+        for ev in data["evidencia"] if show_all else cited:
+            st.html(render.evidence_header(turn["id"], ev))
+            table = render.evidence_table(ev)
+            if table is not None:
+                numeric = {col: st.column_config.NumberColumn(format="localized")
+                           for col in table.select_dtypes("number").columns}
+                st.dataframe(table, hide_index=True, width="stretch", column_config=numeric)
+
+
+def render_turn(turn: dict) -> None:
+    st.html(render.question(turn["pregunta"]))
+    if turn["estado"] == "listo":
+        st.html(render.answer_card(turn["id"], turn["data"]))
+        render_evidence(turn)
+    else:
+        st.html(render.error_card(turn["error"]))
+        if st.button("Reintentar", key=f"retry_{turn['id']}"):
+            turns.remove(turn)
+            st.session_state.pending = turn["pregunta"]
+            st.rerun()
+
+
+def run_question(question: str) -> None:
+    turn_id = uuid.uuid4().hex[:8]
+    st.html(render.question(question))
+    with st.status("Analizando datos y documentos…", expanded=True) as status:
+        def on_event(kind: str, detail: str) -> None:
+            if kind != "pensando":
+                status.write(f"{EVENT_ICONS.get(kind, '·')} {detail}")
+
+        try:
+            data = service.ask(question, on_event=on_event)
+            status.update(label=f"Listo en {data['duracion_ms'] / 1000:.1f} s", state="complete", expanded=False)
+            turns.append({"id": turn_id, "pregunta": question, "estado": "listo", "data": data})
+        except (LLMError, ValueError) as exc:
+            status.update(label="No se pudo completar la respuesta", state="error", expanded=False)
+            turns.append({"id": turn_id, "pregunta": question, "estado": "error", "error": str(exc)})
+    st.rerun()
+
+
+# ------------------------------------------------------------------------------------ página
+if not turns and "pending" not in st.session_state:
+    st.html(render.hero())
+    if not settings.llm_configured:
+        st.warning("Falta configurar OPENROUTER_API_KEY (en .env o en los Secrets del despliegue).")
+    cols = st.columns(2)
+    for i, (kind, text) in enumerate(SUGGESTIONS):
+        if cols[i % 2].button(f"**{kind}**\n\n{text}", key=f"sug_{i}", width="stretch"):
+            st.session_state.pending = text
+            st.rerun()
+
+for turn in list(turns):
+    render_turn(turn)
+
+typed = st.chat_input("Pregunta sobre ventas, regiones, canales o documentos de Brío…",
+                      max_chars=settings.max_question_chars)
+pending = typed or st.session_state.pop("pending", None)
+if pending:
+    run_question(pending)

@@ -76,3 +76,19 @@ def test_hallucinated_sources_are_removed(ctx):
     out = AnalystAgent(llm).answer("pregunta", ctx)
     assert out["respuesta"]["hechos"][0]["fuentes"] == ["C1"]
     assert out["verificacion"]["fuentes_invalidas"] == ["D42"]
+
+
+def test_progress_events_are_emitted_and_failures_ignored(ctx):
+    events = []
+    llm = FakeLLM([tool_reply("comparar_periodos", COMPARE), final_reply(GOOD)])
+    AnalystAgent(llm).answer("pregunta", ctx, on_event=lambda kind, detail: events.append((kind, detail)))
+    kinds = [k for k, _ in events]
+    assert "herramienta" in kinds and "verificando" in kinds
+    assert any("Comparando ventas_netas T1-2026 vs T2-2026 por region" in d for _, d in events)
+
+    def broken(*_):
+        raise RuntimeError("UI caída")
+
+    llm = FakeLLM([tool_reply("comparar_periodos", COMPARE), final_reply(GOOD)])
+    out = AnalystAgent(llm).answer("pregunta", ctx, on_event=broken)  # no debe propagarse
+    assert out["verificacion"]["aprobada"] is True

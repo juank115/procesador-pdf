@@ -25,7 +25,6 @@ class Settings(BaseSettings):
     llm_timeout_s: float = 90.0
     max_agent_steps: int = 6
     max_question_chars: int = 600
-    rate_limit_per_minute: int = 12
 
     @property
     def fallback_models(self) -> list[str]:
