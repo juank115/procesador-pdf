@@ -1,4 +1,4 @@
-# Ejecución de pruebas — 2026-12-01 09:40
+# Ejecución de pruebas — 2026-12-01 09:45
 ============================= test session starts ==============================
 platform darwin -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /Users/juank/Desktop/Prueba tecnica/.venv/bin/python
 cachedir: .pytest_cache
@@ -100,4 +100,4 @@ backend/tests/test_streamlit_app.py::test_suggestion_runs_agent_and_shows_verifi
 backend/tests/test_streamlit_app.py::test_llm_error_shows_error_card_and_retry PASSED [ 98%]
 backend/tests/test_streamlit_app.py::test_html_is_escaped PASSED         [100%]
 
-============================== 91 passed in 0.96s ==============================
+============================== 91 passed in 1.02s ==============================

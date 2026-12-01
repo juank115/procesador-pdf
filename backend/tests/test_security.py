@@ -103,7 +103,6 @@ def test_secret_in_llm_output_is_redacted(ctx):
 
 
 def test_provider_error_details_are_not_shown_to_the_user(monkeypatch):
-    import httpx
     import openai
 
     from backend.app.config import Settings
@@ -112,8 +111,11 @@ def test_provider_error_details_are_not_shown_to_the_user(monkeypatch):
     client = OpenRouterClient(Settings(openrouter_api_key="x", _env_file=None))
 
     def boom(**_):
-        raise openai.APIError("upstream 500 at internal-host-42: stack trace...",
-                              request=httpx.Request("POST", "https://openrouter.ai/api/v1"), body=None)
+        # se construye sin depender de la librería HTTP interna del SDK
+        error = openai.APIError.__new__(openai.APIError)
+        Exception.__init__(error, "upstream 500 at internal-host-42: stack trace...")
+        error.message = "upstream 500 at internal-host-42: stack trace..."
+        raise error
 
     monkeypatch.setattr(client._client.chat.completions, "create", boom)
     with pytest.raises(LLMError) as exc:
