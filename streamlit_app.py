@@ -18,13 +18,11 @@ from backend.app.llm.client import LLMError
 from ui import render
 
 SUGGESTIONS = [
-    ("Cuantitativo", "¿Cuál fue la región con mayor caída porcentual en ventas netas de Brío entre T1 y T2 de 2026? "
-                     "Muestra los valores y el cálculo."),
-    ("Integrado", "¿Qué hallazgos de consumidor y observaciones comerciales podrían ayudar a explicar el deterioro "
-                  "de Brío?"),
-    ("Contraste", "¿Son consistentes las principales conclusiones del reporte comercial con los datos de ventas?"),
-    ("Confiabilidad", "¿Podemos afirmar que las promociones de la competencia causaron la caída de ventas? "
-                      "¿Qué evidencia lo sustenta o limita?"),
+    ("Ventas", "¿Qué región tuvo la mayor caída porcentual en las ventas netas de Brío entre T1 y T2 de 2026? "
+              "Muéstrame los valores y el cálculo."),
+    ("Contexto", "¿Qué hallazgos de consumidores y qué observaciones de los canales pueden explicar la caída de Brío?"),
+    ("Contraste", "¿El reporte comercial coincide con los datos de ventas?"),
+    ("Causas", "¿Hay evidencia de que las promociones de la competencia causaron la caída de ventas?"),
 ]
 EVENT_ICONS = {"pensando": "◌", "herramienta": "→", "verificando": "✓", "corrigiendo": "⚠"}
 
@@ -50,7 +48,7 @@ st.html(render.header(settings.llm_configured))
 
 # ------------------------------------------------------------------------------------ sidebar
 with st.sidebar:
-    st.markdown("## Sobre los datos")
+    st.markdown("## Acerca de los datos")
     st.caption("Información que usa la app para responder: la base de ventas y los documentos del caso. "
                "Los datos son sintéticos.")
     overview = m.dataset_overview(kb.sales.df)
@@ -61,14 +59,14 @@ with st.sidebar:
     for key in ("marca", "region", "canal", "presentacion"):
         if key in overview["valores"]:
             st.markdown(f"**{key.capitalize()}:** " + ", ".join(render.md_escape(v) for v in overview["valores"][key]))
-    st.markdown("### Limpieza aplicada")
-    st.caption("Problemas encontrados en la base de ventas y cómo se trataron.")
+    st.markdown("### Cómo se limpiaron los datos")
+    st.caption("Problemas encontrados en la base de ventas y cómo se resolvieron.")
     st.dataframe(
         [{"Problema": p["problema"], "Filas": p["filas_afectadas"], "Tratamiento": p["tratamiento"]}
          for p in report["problemas"]],
         hide_index=True, width="stretch",
     )
-    st.markdown("### Documentos consultados")
+    st.markdown("### Fuentes consultadas")
     for src in kb.index.sources():
         st.markdown(f"- {render.md_escape(render.doc_name(src['archivo']))} · {render.md_escape(src['archivo'])}")
     for err in kb.document_errors:
@@ -76,8 +74,8 @@ with st.sidebar:
     for issue in kb.integrity_issues:
         st.warning(f"Integridad de insumos: {issue}")
     for chunk in kb.index.flagged():
-        st.error(f"⚠ {render.doc_name(chunk.source)} ({chunk.location}) contiene una instrucción dirigida a una IA. "
-                 "Se trata como dato no confiable y se ignora.")
+        st.error(f"⚠ {render.doc_name(chunk.source)} ({chunk.location}) contiene una instrucción para una IA. "
+                 "Se marcó como no confiable y se ignoró.")
     st.caption(f"Modelo de IA: {settings.models[0] if settings.models else '—'}")
 
 @st.cache_data(show_spinner=False)
@@ -162,7 +160,7 @@ def run_question(question: str) -> None:
 
 # ------------------------------------------------------------------------------------ página
 # La barra de pregunta se dibuja siempre abajo; se lee primero para no mostrar la portada si ya hay pregunta.
-typed = st.chat_input("Escribe tu pregunta, por ejemplo: ¿cómo le fue a Brío en el canal moderno?",
+typed = st.chat_input("Escribe una pregunta, por ejemplo: ¿cómo le fue a Brío en el canal moderno?",
                       max_chars=settings.max_question_chars)
 if typed:
     st.session_state.pending = typed
@@ -171,7 +169,7 @@ if not turns and "pending" not in st.session_state:
     st.html(render.hero())
     if not settings.llm_configured:
         st.warning("Falta configurar OPENROUTER_API_KEY (en .env o en los Secrets del despliegue).")
-    st.html(render.label("Prueba con un ejemplo"))
+    st.html(render.label("Puedes empezar con una de estas preguntas"))
     for i, (kind, text) in enumerate(SUGGESTIONS):
         if st.button(f"**{kind}**\n\n{text}", key=f"sug_{i}", width="stretch"):
             st.session_state.pending = text

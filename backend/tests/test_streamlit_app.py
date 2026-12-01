@@ -34,9 +34,9 @@ def test_renders_home_with_suggestions_and_data_quality():
     at = AppTest.from_file(APP, default_timeout=60).run()
     assert not at.exception
     assert sorted(b.key for b in at.button) == ["sug_0", "sug_1", "sug_2", "sug_3"]
-    assert "¿Qué quieres saber sobre Brío?" in _html(at)
+    assert "¿Qué quieres saber de Brío?" in _html(at)
     sidebar_text = " ".join(md.value for md in at.sidebar.markdown)
-    assert "Limpieza aplicada" in sidebar_text
+    assert "Cómo se limpiaron los datos" in sidebar_text
 
 
 def test_suggestion_runs_agent_and_shows_verified_answer(monkeypatch):

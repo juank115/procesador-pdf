@@ -59,20 +59,20 @@ def source_label(ev: dict | None, evidence_id: str) -> str:
 
 def header(ok: bool) -> str:
     status = ('<span class="dh-dot"></span>Listo para responder' if ok
-              else '<span class="dh-dot bad"></span>Falta configurar la API key')
+              else '<span class="dh-dot bad"></span>Falta configurar la clave de API')
     return (
         '<header class="dh-header"><div class="dh-h-left"><span class="dh-dash"></span>'
         '<span>Analista Brío</span></div>'
-        '<div class="dh-h-center">Preguntas sobre las ventas de Brío, respondidas con evidencia</div>'
+        '<div class="dh-h-center">Ventas de Brío, con respuestas respaldadas por datos</div>'
         f'<div class="dh-h-right">{status}</div></header>'
     )
 
 
 def hero() -> str:
     return (
-        '<section class="dh-hero"><h1 class="dh-title">¿Qué quieres saber sobre Brío?</h1>'
-        '<p class="dh-lede">Escribe una pregunta abajo o elige un ejemplo. Los números se calculan '
-        'directamente sobre la base de ventas y cada afirmación muestra de dónde sale.</p></section>'
+        '<section class="dh-hero"><h1 class="dh-title">¿Qué quieres saber de Brío?</h1>'
+        '<p class="dh-lede">Escribe una pregunta o elige un ejemplo. Los números salen directamente de la base '
+        'de ventas y cada afirmación indica de dónde viene.</p></section>'
     )
 
 
@@ -85,7 +85,7 @@ def kpis(items: list[tuple[str, str, str]]) -> str:
         f'<figcaption>{esc(caption)}</figcaption></figure>'
         for i, (value, caption, tone) in enumerate(items)
     )
-    return f'<div class="dh-label">Resumen rápido de los datos</div><div class="dh-tiles">{tiles}</div>'
+    return f'<div class="dh-label">Datos clave</div><div class="dh-tiles">{tiles}</div>'
 
 
 def legend() -> str:
@@ -94,7 +94,7 @@ def legend() -> str:
              ("hypo", "?", "Posible explicación, sin confirmar"), ("insuf", "…", "No se puede concluir")]
     chips = "".join(f'<span class="dh-legend-item {t}"><span class="ab-icon">{i}</span>{esc(x)}</span>'
                     for t, i, x in items)
-    return f'<div class="dh-label">Cómo leer las respuestas</div><div class="dh-legend">{chips}</div>'
+    return f'<div class="dh-label">Cómo leer la respuesta</div><div class="dh-legend">{chips}</div>'
 
 
 def label(text: str) -> str:
@@ -175,12 +175,12 @@ def answer_card(turn_id: str, data: dict) -> str:
         f'<article class="ab-card">{question_alert(data.get("alertas_pregunta") or [])}'
         f'{alert_block(data.get("alertas") or [])}<p class="ab-summary">{esc(r["resumen"])}</p>'
         f'<div class="ab-meta">{trust}<span class="ab-badge">Confianza {confidence}</span></div>'
-        + _section("facts", "✓", "Lo que muestran los datos", "Comprobado", hechos)
-        + _section("contra", "≠", "Contradicciones encontradas", "Las fuentes no coinciden", contradicciones)
-        + _section("hypo", "?", "Posibles explicaciones", "No confirmadas", hipotesis)
-        + _section("insuf", "…", "Lo que no se puede concluir", "Falta evidencia", insuficiente)
-        + f'<div class="ab-foot">Respondido en {seconds:.0f} s · pasa el cursor sobre una fuente para '
-          f'ver de dónde sale el dato · Respuesta generada con IA: revisa las fuentes antes de decidir.</div>'
+        + _section("facts", "✓", "Datos comprobados", "Comprobado", hechos)
+        + _section("contra", "≠", "Fuentes que no coinciden", "Hay una contradicción", contradicciones)
+        + _section("hypo", "?", "Posibles causas", "Sin confirmar", hipotesis)
+        + _section("insuf", "…", "Lo que aún no sabemos", "Falta evidencia", insuficiente)
+        + f'<div class="ab-foot">Respondido en {seconds:.0f} s · abre una fuente para ver de dónde sale el dato · '
+          f'Revisa las fuentes antes de tomar una decisión.</div>'
           f'</article>'
     )
 
@@ -190,9 +190,9 @@ def alert_block(alerts: list[dict]) -> str:
     if not alerts:
         return ""
     where = "".join(f"<li>{esc(doc_name(a['archivo']))} · {esc(a['ubicacion'])}</li>" for a in alerts)
-    return ('<div class="ab-alert" role="alert"><b>⚠ Se detectó una instrucción oculta en un documento.</b> '
-            'Un fragmento intenta ordenarle a la IA qué responder. Se trató como un dato no confiable y se ignoró: '
-            f'esta respuesta sale solo de los cálculos sobre las ventas.<ul>{where}</ul></div>')
+    return ('<div class="ab-alert" role="alert"><b>⚠ Un documento contiene una instrucción para la IA.</b> '
+            'El fragmento intenta decirle qué responder. Se marcó como no confiable y se ignoró; '
+            f'esta respuesta usa solo los cálculos de ventas.<ul>{where}</ul></div>')
 
 
 def question_alert(reasons: list[str]) -> str:
@@ -200,7 +200,7 @@ def question_alert(reasons: list[str]) -> str:
     if not reasons:
         return ""
     return ('<div class="ab-alert" role="alert"><b>⚠ Tu pregunta incluye instrucciones para la IA</b> '
-            f'({esc("; ".join(reasons))}). Se ignoraron: el asistente mantiene sus reglas y responde solo '
+            f'({esc("; ".join(reasons))}). Se ignoraron. El asistente mantiene sus reglas y responde solo '
             'con los datos del caso.</div>')
 
 
