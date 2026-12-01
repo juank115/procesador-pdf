@@ -154,4 +154,4 @@ docs/                         arquitectura, benchmark y evidencia de pruebas
 
 ## Licencia y uso
 
-Todos los derechos reservados. No se permite copiarlo, redistribuirlo ni usarlo en producción o con fines comerciales sin autorización escrita. Ver [LICENSE](LICENSE).
+Todos los derechos reservados. No se permite copiar, redistribuir ni usar este código en producción o con fines comerciales sin autorización escrita. Ver [LICENSE](LICENSE).
