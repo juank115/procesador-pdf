@@ -17,6 +17,7 @@ from .schema import CANONICAL_VALUES, COLUMN_ALIASES, PV_CODE_CHANNEL, PV_CODE_R
 
 MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 PV_RE = re.compile(r"^([A-Z]{2})-([A-Z])-\d+$")
+MAX_CSV_BYTES = 50 * 1024 * 1024  # LLM10: evita cargar archivos desproporcionados en memoria
 
 
 def normalize_text(value: object) -> str:
@@ -81,6 +82,8 @@ def load_sales(path: str | Path) -> SalesDataset:
     path = Path(path)
     if not path.exists():
         raise DataLoadError(f"No existe el archivo de ventas: {path}")
+    if path.stat().st_size > MAX_CSV_BYTES:
+        raise DataLoadError(f"El archivo de ventas supera el tamaño máximo permitido ({MAX_CSV_BYTES // 1_048_576} MB).")
     raw = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")  # utf-8-sig: quita el BOM
     df = _rename_columns(raw)
     raw_rows = len(df)

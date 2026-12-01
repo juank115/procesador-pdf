@@ -5,6 +5,7 @@ Ejecutar:  streamlit run streamlit_app.py
 
 from __future__ import annotations
 
+import logging
 import uuid
 
 import streamlit as st
@@ -39,8 +40,9 @@ def knowledge():
 
 try:
     kb = knowledge()
-except Exception as exc:  # noqa: BLE001 - se muestra al usuario en vez de una traza
-    st.error(f"No se pudieron cargar los datos: {exc}")
+except Exception:  # noqa: BLE001 - el detalle va al log, no a la interfaz (OWASP LLM02)
+    logging.getLogger(__name__).exception("No se pudieron cargar los datos")
+    st.error("No se pudieron cargar los datos. Revisa los archivos de la carpeta data/ y los logs del servidor.")
     st.stop()
 
 settings = get_settings()
@@ -58,7 +60,7 @@ with st.sidebar:
     st.markdown("**Períodos:** T1 = enero-marzo, T2 = abril-junio de 2026")
     for key in ("marca", "region", "canal", "presentacion"):
         if key in overview["valores"]:
-            st.markdown(f"**{key.capitalize()}:** " + ", ".join(overview["valores"][key]))
+            st.markdown(f"**{key.capitalize()}:** " + ", ".join(render.md_escape(v) for v in overview["valores"][key]))
     st.markdown("### Limpieza aplicada")
     st.caption("Problemas encontrados en la base de ventas y cómo se trataron.")
     st.dataframe(
@@ -68,9 +70,11 @@ with st.sidebar:
     )
     st.markdown("### Documentos consultados")
     for src in kb.index.sources():
-        st.markdown(f"- {render.doc_name(src['archivo'])} · `{src['archivo']}`")
+        st.markdown(f"- {render.md_escape(render.doc_name(src['archivo']))} · {render.md_escape(src['archivo'])}")
     for err in kb.document_errors:
         st.warning(f"No se pudo leer: {err}")
+    for issue in kb.integrity_issues:
+        st.warning(f"Integridad de insumos: {issue}")
     for chunk in kb.index.flagged():
         st.error(f"⚠ {render.doc_name(chunk.source)} ({chunk.location}) contiene una instrucción dirigida a una IA. "
                  "Se trata como dato no confiable y se ignora.")
@@ -107,6 +111,8 @@ def hero_kpis() -> list[tuple[str, str, str]]:
 # ------------------------------------------------------------------------------------ estado
 if "turns" not in st.session_state:
     st.session_state.turns = []
+if "session_id" not in st.session_state:  # identifica la sesión para el límite de preguntas (OWASP LLM10)
+    st.session_state.session_id = uuid.uuid4().hex
 turns: list[dict] = st.session_state.turns
 
 
@@ -145,7 +151,7 @@ def run_question(question: str) -> None:
                 status.write(f"{EVENT_ICONS.get(kind, '·')} {detail}")
 
         try:
-            data = service.ask(question, on_event=on_event)
+            data = service.ask(question, on_event=on_event, session_id=st.session_state.session_id)
             status.update(label=f"Listo en {data['duracion_ms'] / 1000:.0f} s", state="complete", expanded=False)
             turns.append({"id": turn_id, "pregunta": question, "estado": "listo", "data": data})
         except (LLMError, ValueError) as exc:

@@ -26,6 +26,15 @@ class Settings(BaseSettings):
     max_agent_steps: int = 6
     max_question_chars: int = 600
 
+    # Límites de consumo (OWASP LLM10)
+    max_output_tokens: int = 3000           # tope de tokens generados por llamada al LLM
+    max_tool_calls: int = 20                # tope de herramientas ejecutadas por pregunta
+    max_tool_result_chars: int = 12000      # tope del resultado de una herramienta que se envía al LLM
+    rate_limit_questions: int = 8           # preguntas por sesión...
+    rate_limit_window_s: float = 300.0      # ...en esta ventana (segundos)
+    daily_max_questions: int = 300          # tope diario de preguntas para todo el despliegue
+    daily_budget_usd: float = 2.0           # tope diario de costo del LLM (solo aplica a modelos pagos)
+
     @property
     def fallback_models(self) -> list[str]:
         return [m.strip() for m in self.openrouter_fallback_models.split(",") if m.strip()]

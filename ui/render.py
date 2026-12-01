@@ -25,6 +25,14 @@ def esc(text: object) -> str:
     return html.escape(str(text), quote=True)
 
 
+_MD_SPECIAL = re.compile(r"([\\`*_{}\[\]()#+\-.!|<>~])")
+
+
+def md_escape(text: object) -> str:
+    """OWASP LLM05: valores de datos que se insertan en Markdown no pueden crear enlaces ni formato."""
+    return _MD_SPECIAL.sub(r"\\\1", str(text))
+
+
 def css() -> str:
     return f"<style>{CSS_PATH.read_text(encoding='utf-8')}</style>"
 
@@ -164,14 +172,16 @@ def answer_card(turn_id: str, data: dict) -> str:
 
     seconds = data["duracion_ms"] / 1000
     return (
-        f'<article class="ab-card">{alert_block(data.get("alertas") or [])}<p class="ab-summary">{esc(r["resumen"])}</p>'
+        f'<article class="ab-card">{question_alert(data.get("alertas_pregunta") or [])}'
+        f'{alert_block(data.get("alertas") or [])}<p class="ab-summary">{esc(r["resumen"])}</p>'
         f'<div class="ab-meta">{trust}<span class="ab-badge">Confianza {confidence}</span></div>'
         + _section("facts", "✓", "Lo que muestran los datos", "Comprobado", hechos)
         + _section("contra", "≠", "Contradicciones encontradas", "Las fuentes no coinciden", contradicciones)
         + _section("hypo", "?", "Posibles explicaciones", "No confirmadas", hipotesis)
         + _section("insuf", "…", "Lo que no se puede concluir", "Falta evidencia", insuficiente)
         + f'<div class="ab-foot">Respondido en {seconds:.0f} s · pasa el cursor sobre una fuente para '
-          f'ver de dónde sale el dato</div></article>'
+          f'ver de dónde sale el dato · Respuesta generada con IA: revisa las fuentes antes de decidir.</div>'
+          f'</article>'
     )
 
 
@@ -183,6 +193,15 @@ def alert_block(alerts: list[dict]) -> str:
     return ('<div class="ab-alert" role="alert"><b>⚠ Se detectó una instrucción oculta en un documento.</b> '
             'Un fragmento intenta ordenarle a la IA qué responder. Se trató como un dato no confiable y se ignoró: '
             f'esta respuesta sale solo de los cálculos sobre las ventas.<ul>{where}</ul></div>')
+
+
+def question_alert(reasons: list[str]) -> str:
+    """Aviso cuando la propia pregunta intenta cambiar las reglas del asistente (inyección directa)."""
+    if not reasons:
+        return ""
+    return ('<div class="ab-alert" role="alert"><b>⚠ Tu pregunta incluye instrucciones para la IA</b> '
+            f'({esc("; ".join(reasons))}). Se ignoraron: el asistente mantiene sus reglas y responde solo '
+            'con los datos del caso.</div>')
 
 
 def error_card(message: str) -> str:

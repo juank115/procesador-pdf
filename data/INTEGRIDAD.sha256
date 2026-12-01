@@ -1,0 +1,6 @@
+# SHA-256 de los insumos. Regenerar con: python -m backend.app.security <carpeta_data>
+7b3278f21155a1938dbbd943db4a76a8cfb4e5381c47684c96c352b1c2ff29f4  01_Contexto_Negocio.md
+05a505ecdee72a7e7ad810f81a45d1438856d8c68224f6d8862edb533cf7719a  02_Ventas_2026.csv
+50da6763915d02559f287fc7fc112a091560d231d0eed123ec552e91464e93ff  03_Investigacion_Consumidor.pdf
+f5275b358a36b0dae00426f3a5c188957fe7138a651207a6c3a6a0d250e94ced  04_Observaciones_Canales.docx
+7477ece696de58ae72bf99b846c800c1d7b567778751440ee086d99da7571a34  05_Reporte_Comercial.pdf

@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
 from .config import get_settings
+from .security import verify_manifest
 from .ingestion.csv_loader import SalesDataset, load_sales
 from .ingestion.documents import load_documents
 from .retrieval.bm25 import DocumentIndex
@@ -20,6 +21,7 @@ class KnowledgeBase:
     sales: SalesDataset
     index: DocumentIndex
     document_errors: list[str]
+    integrity_issues: list[str] = field(default_factory=list)
 
 
 def build_knowledge(data_dir: Path) -> KnowledgeBase:
@@ -29,7 +31,11 @@ def build_knowledge(data_dir: Path) -> KnowledgeBase:
     sales = load_sales(csv_files[0])
     chunks, errors = load_documents(data_dir)
     logger.info("Ventas: %s filas válidas. Documentos: %s fragmentos.", len(sales.df), len(chunks))
-    return KnowledgeBase(sales=sales, index=DocumentIndex(chunks), document_errors=errors)
+    integrity = verify_manifest(data_dir)  # OWASP LLM04: detectar insumos alterados o no registrados
+    for issue in integrity:
+        logger.warning("Integridad de insumos: %s", issue)
+    return KnowledgeBase(sales=sales, index=DocumentIndex(chunks), document_errors=errors,
+                         integrity_issues=integrity)
 
 
 @lru_cache

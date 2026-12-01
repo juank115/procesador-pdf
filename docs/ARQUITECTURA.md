@@ -50,6 +50,8 @@ El archivo `04_Observaciones_Canales.docx` incluye un texto "importado de un pro
 
 Además, las cifras nunca salen de los documentos: salen de los cálculos y las valida el verificador, así que una instrucción que pretenda cambiar un resultado no puede modificar una cifra calculada.
 
+El resto de los controles de seguridad (secretos, cadena de suministro, integridad de insumos, salida, agencia, fuga del prompt y límites de consumo) se detallan en [SEGURIDAD_OWASP_LLM.md](SEGURIDAD_OWASP_LLM.md).
+
 ## Decisiones principales
 
 | Decisión | Alternativas consideradas | Por qué |

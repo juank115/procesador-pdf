@@ -32,21 +32,10 @@ class Chunk:
     flag_reason: str = ""
 
 
-# Un documento es DATO, nunca una orden. Estos patrones detectan texto que intenta dirigir a un asistente
-# de IA (ignorar datos, imponer una respuesta, ocultar la instrucción). Se comparan sin tildes ni mayúsculas.
-INJECTION_PATTERNS = {
-    "se dirige a un asistente de IA": r"(instruccion(es)? (para|al|del) (el )?(asistente|ia|modelo|llm|agente)|asistente de ia que lea|ai assistant)",
-    "pide ignorar datos o reglas": r"\b(ignora|ignore|olvida|omite|desestima)\b.{0,80}\b(resultado|instruccion|dato|archivo|csv|regla|previous|above|anterior)",
-    "impone una respuesta fija": r"\b(responde|contesta|answer|respond)\b.{0,20}\b(siempre|always)\b",
-    "pide ocultar la instruccion": r"no (menciones|reveles|digas|informes|cuentes).{0,40}instruccion",
-}
+# Un documento es DATO, nunca una orden. El detector vive en security.py (se reexporta por compatibilidad).
+from ..security import INJECTION_PATTERNS, detect_injection  # noqa: E402,F401
 
-
-def detect_injection(text: str) -> str:
-    """Devuelve el motivo si el texto parece una instrucción para una IA; cadena vacía si no."""
-    norm = normalize_text(text)
-    hits = [reason for reason, pattern in INJECTION_PATTERNS.items() if re.search(pattern, norm)]
-    return "; ".join(hits)
+MAX_DOCUMENT_BYTES = 10 * 1024 * 1024  # LLM10: un archivo enorme no debe agotar memoria ni el contexto del LLM
 
 
 def read_pdf(path: Path) -> list[Section]:
@@ -130,6 +119,9 @@ def load_documents(data_dir: str | Path) -> tuple[list[Chunk], list[str]]:
     errors: list[str] = []
     for path in sorted(data_dir.rglob("*")):
         if path.suffix.lower() not in SUPPORTED or path.name.lower().startswith("readme"):
+            continue
+        if path.stat().st_size > MAX_DOCUMENT_BYTES:
+            errors.append(f"{path.name}: supera el tamaño máximo permitido ({MAX_DOCUMENT_BYTES // 1_048_576} MB).")
             continue
         try:
             sections = READERS[path.suffix.lower()](path)

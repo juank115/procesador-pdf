@@ -7,6 +7,7 @@ import logging
 import time
 from typing import Callable
 
+from .. import security
 from ..analytics import metrics as m
 from ..analytics.tools import TOOL_SCHEMAS, ToolContext
 from . import prompts
@@ -44,14 +45,53 @@ def describe_tool(name: str, arguments: str) -> str:
     return "Consultando los datos"
 
 
+def _truncate_tool_result(result: str, limit: int) -> str:
+    """LLM10: un resultado enorme (p. ej. agrupar por 200 puntos de venta) no debe inflar el contexto."""
+    if len(result) <= limit:
+        return result
+    return json.dumps({"resultado_truncado": result[:limit],
+                       "aviso": f"Resultado truncado a {limit} caracteres: usa filtros o agrupa por menos dimensiones."},
+                      ensure_ascii=False)
+
+
+def _sanitize_answer(answer: LLMAnswer, canary: str) -> tuple[LLMAnswer, list[str]]:
+    """LLM02/LLM07: redacta credenciales y bloquea la fuga del system prompt en cualquier campo de texto."""
+    findings: list[str] = []
+
+    def clean(text: str) -> str:
+        if security.leaks_system_prompt(text, canary):
+            findings.append("prompt")
+            return "[Contenido omitido: correspondía a instrucciones internas del asistente.]"
+        text, n = security.redact_secrets(text)
+        if n:
+            findings.append("secreto")
+        return text
+
+    answer.resumen = clean(answer.resumen)
+    answer.informacion_insuficiente = [clean(t) for t in answer.informacion_insuficiente]
+    for item in answer.hechos:
+        item.texto = clean(item.texto)
+    for item in answer.contradicciones:
+        item.descripcion = clean(item.descripcion)
+    for item in answer.hipotesis:
+        item.texto = clean(item.texto)
+        item.evidencia_a_favor = [clean(t) for t in item.evidencia_a_favor]
+        item.evidencia_en_contra = [clean(t) for t in item.evidencia_en_contra]
+    return answer, sorted(set(findings))
+
+
 class AnalystAgent:
-    def __init__(self, llm: LLMClient, max_steps: int = 6):
+    def __init__(self, llm: LLMClient, max_steps: int = 6, max_tool_calls: int = 20,
+                 max_tool_result_chars: int = 12000):
         self.llm = llm
         self.max_steps = max_steps
+        self.max_tool_calls = max_tool_calls
+        self.max_tool_result_chars = max_tool_result_chars
+        self.canary = security.new_canary()
 
     def _system_prompt(self, ctx: ToolContext) -> str:
         metrics = {k: v.description for k, v in m.METRICS.items()}
-        return prompts.build_system_prompt(m.dataset_overview(ctx.df), metrics, ctx.index.sources())
+        return prompts.build_system_prompt(m.dataset_overview(ctx.df), metrics, ctx.index.sources(), self.canary)
 
     def answer(self, question: str, ctx: ToolContext, on_event: EventCallback | None = None) -> dict:
         started = time.perf_counter()
@@ -72,9 +112,12 @@ class AnalystAgent:
         final: LLMAnswer | None = None
         verification = None
         usage = {"llamadas_llm": 0, "tokens_entrada": 0, "tokens_salida": 0, "costo_usd": 0.0}
+        tool_calls_done = 0
+        output_findings: list[str] = []
+        question_flags = security.screen_question(question)  # LLM01: inyección directa (se avisa, no se bloquea)
 
         for step in range(self.max_steps + 3):  # +3: margen para correcciones de formato/verificación
-            tools = TOOL_SCHEMAS if step < self.max_steps else None
+            tools = TOOL_SCHEMAS if step < self.max_steps and tool_calls_done < self.max_tool_calls else None
             if tools is None and messages[-1].get("content") != prompts.FINAL_NOW:
                 messages.append({"role": "user", "content": prompts.FINAL_NOW})
             emit("pensando", "El modelo está analizando la evidencia")
@@ -88,8 +131,16 @@ class AnalystAgent:
             if reply.tool_calls and tools:
                 messages.append(reply.to_message())
                 for call in reply.tool_calls:
-                    emit("herramienta", describe_tool(call.name, call.arguments))
-                    messages.append(to_tool_message(call, ctx.run(call.name, call.arguments)))
+                    if tool_calls_done >= self.max_tool_calls:  # LLM06/LLM10: tope de acciones por pregunta
+                        result = json.dumps({"error": "Se alcanzó el máximo de consultas a herramientas para esta "
+                                                      "pregunta. Responde ya con la evidencia obtenida."},
+                                            ensure_ascii=False)
+                    else:
+                        tool_calls_done += 1
+                        emit("herramienta", describe_tool(call.name, call.arguments))
+                        result = _truncate_tool_result(ctx.run(call.name, call.arguments),
+                                                       self.max_tool_result_chars)
+                    messages.append(to_tool_message(call, result))
                 continue
 
             if not ctx.trace and not nudged:
@@ -105,6 +156,9 @@ class AnalystAgent:
                 messages += [reply.to_message(), {"role": "user", "content": prompts.REQUIRE_JSON}]
                 continue
 
+            # Primero se sanea (secretos, fuga del prompt) y luego se verifica exactamente lo que verá el usuario
+            parsed, findings = _sanitize_answer(parsed, self.canary)
+            output_findings = sorted(set(output_findings) | set(findings))
             emit("verificando", "Comprobando que cada cifra de la respuesta salga de los datos")
             evidence = {k: v.to_dict() for k, v in ctx.evidence.items()}
             verification = verify_answer(parsed, evidence)
@@ -121,6 +175,8 @@ class AnalystAgent:
             raise LLMError("El modelo no logró completar la respuesta.", 502)
 
         final = strip_invalid_sources(final, set(ctx.evidence))
+        if not verification.ok and final.nivel_confianza != "bajo":  # LLM09: sin verificación no hay confianza alta
+            final.nivel_confianza = "bajo"
         cited = {s for item in [*final.hechos, *final.hipotesis, *final.contradicciones] for s in item.fuentes}
         evidence_list = sorted(ctx.evidence.values(), key=lambda e: (e.id not in cited, e.id[0], int(e.id[1:])))
         # Alerta determinista: si se consultaron documentos y alguno contiene una instrucción dirigida a una IA,
@@ -130,9 +186,15 @@ class AnalystAgent:
         alerts = ([{"id": c.id, "archivo": c.source, "ubicacion": c.location, "motivo": c.flag_reason,
                     "recuperado": c.id in retrieved} for c in ctx.index.flagged()]
                   if searched or retrieved else [])
+        logger.info("consulta herramientas=%s llamadas_llm=%s tokens=%s/%s costo_usd=%.4f verificada=%s "
+                    "alertas_doc=%s alertas_pregunta=%s salida_saneada=%s", tool_calls_done, usage["llamadas_llm"],
+                    usage["tokens_entrada"], usage["tokens_salida"], usage["costo_usd"], verification.ok,
+                    len(alerts), question_flags, output_findings)  # LLM10: auditoría sin datos personales
         return {
             "pregunta": question,
             "alertas": alerts,
+            "alertas_pregunta": question_flags,
+            "salida_saneada": output_findings,
             "respuesta": final.model_dump(),
             "evidencia": [{**e.to_dict(), "citada": e.id in cited} for e in evidence_list],
             "verificacion": verification.to_dict(),

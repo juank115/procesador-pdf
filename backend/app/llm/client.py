@@ -74,7 +74,8 @@ class OpenRouterClient:
         extra: dict = {"usage": {"include": True}}  # pide tokens y costo en la respuesta
         if len(models) > 1:
             extra["models"] = models  # fallback automático de OpenRouter
-        kwargs: dict = {"model": models[0], "messages": messages, "temperature": 0.1, "extra_body": extra}
+        kwargs: dict = {"model": models[0], "messages": messages, "temperature": 0.1, "extra_body": extra,
+                        "max_tokens": self.settings.max_output_tokens}
         if tools:
             kwargs["tools"] = tools
             kwargs["tool_choice"] = "auto"
@@ -90,8 +91,11 @@ class OpenRouterClient:
             except openai.APITimeoutError as exc:
                 raise LLMError("El modelo tardó demasiado en responder.", 504) from exc
             except openai.APIError as exc:
-                logger.warning("Error de OpenRouter: %s", exc)
-                raise LLMError(f"Error del proveedor LLM: {getattr(exc, 'message', str(exc))}", 502) from exc
+                # El detalle del proveedor puede incluir datos internos: se registra en el servidor y al
+                # usuario solo se le muestra un mensaje genérico (OWASP LLM02).
+                logger.warning("Error de OpenRouter (%s): %s", type(exc).__name__, exc)
+                raise LLMError("El proveedor del modelo de IA devolvió un error. Intenta de nuevo en unos segundos.",
+                               502) from exc
             if response.choices:
                 break
             # OpenRouter puede responder 200 con un error del proveedor en el cuerpo (sin choices)

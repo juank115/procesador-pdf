@@ -8,6 +8,7 @@ Aplicación de IA para que un analista haga preguntas en lenguaje natural sobre 
 - **Descripción técnica:** [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)
 - **Evidencia de pruebas:** [docs/evidencia_pruebas.txt](docs/evidencia_pruebas.txt) y el badge de CI
 - **Comparación de modelos LLM gratuitos:** [docs/benchmark_modelos.md](docs/benchmark_modelos.md)
+- **Seguridad (OWASP Top 10 for LLM Applications 2025):** [docs/SEGURIDAD_OWASP_LLM.md](docs/SEGURIDAD_OWASP_LLM.md)
 
 ## Entregables y modalidad de demostración
 
@@ -25,7 +26,7 @@ Aplicación de IA para que un analista haga preguntas en lenguaje natural sobre 
 | **B. Análisis comercial** | Variaciones por período, región, canal, presentación, marca y punto de venta con funciones pandas verificables. El LLM **no calcula**: solo interpreta los resultados. Cada cálculo muestra fórmula, filtros y registros usados. |
 | **C. IA generativa real** | LLM real vía OpenRouter con *tool-calling*: decide qué calcular y qué buscar, y redacta la respuesta. Funciona con modelos gratuitos (por defecto) y admite un modelo de mayor calidad por variable de entorno. |
 | **D. Evidencia y límites** | La respuesta separa **hechos, hipótesis, información insuficiente y contradicciones**, cita sus fuentes (documento y sección, o cálculo) y marca cuando una causa no está demostrada. Un verificador comprueba que cada cifra salga de la evidencia. |
-| **E. Ingeniería y confiabilidad** | Código organizado por capas, manejo de errores (límite de uso, key inválida, timeouts, documentos dañados), key solo en variables de entorno, 55 pruebas automatizadas y CI. Acepta consultas nuevas: no hay respuestas fijas. |
+| **E. Ingeniería y confiabilidad** | Código organizado por capas, manejo de errores (límite de uso, key inválida, timeouts, documentos dañados), key solo en variables de entorno, controles del OWASP Top 10 para LLM, 91 pruebas automatizadas y CI. Acepta consultas nuevas: no hay respuestas fijas. |
 
 **Restricción «sin contratar servicios pagos» (sección 6 del enunciado).** La solución se puede ejecutar completa sin costo:
 - Por defecto el código solo usa modelos gratuitos de OpenRouter (`:free`) y un candado (`ALLOW_PAID_MODELS=false`) descarta cualquier modelo de pago.
@@ -99,20 +100,20 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 make test        # o: .venv/bin/python -m pytest -v
 ```
 
-Son 55 pruebas que **no requieren credenciales ni red**: el LLM se sustituye por un doble con respuestas guionadas. Cubren:
+Son 91 pruebas que **no requieren credenciales ni red**: el LLM se sustituye por un doble con respuestas guionadas. Cubren:
 
 | Área | Qué se prueba |
 |---|---|
 | Ingesta | BOM, duplicados, texto sucio, mes inválido, venta `N/D`, negativos, unidades vacías, punto de venta incoherente y columnas faltantes. También el archivo oficial: 4.000 filas, 4 excluidas |
 | Métricas | Variaciones % contra valores calculados a mano, aporte de cada región a la caída total, períodos (`T1`, `T1-2026`), errores accionables y las cifras del archivo oficial (Sur −30,27%, Centro −9,03%) |
 | Documentos | Parsers de PDF, DOCX y MD con ubicación citable; un archivo dañado no detiene la carga; ranking BM25 |
-| Seguridad | Detección de instrucciones inyectadas sin falsos positivos, neutralización del fragmento y alerta |
+| Seguridad (OWASP LLM) | Inyección directa e indirecta (incluida la ofuscada con caracteres invisibles y homoglifos), redacción de secretos, fuga del system prompt, integridad de insumos, escape de Markdown, tope de herramientas, límite por sesión, presupuesto diario y `max_tokens` |
 | Verificador | Formatos numéricos en español, detección de cifras inventadas y de fuentes inexistentes |
 | Agente | Flujo de herramientas, reparación ante cifras inventadas, errores de herramienta, JSON inválido y eventos de progreso |
 | Configuración | Candado de modelos pagos, key faltante y ausencia de modelos gratuitos |
 | Interfaz | `streamlit.testing.AppTest`: portada, respuesta verificada, tarjeta de error con reintento y escape de HTML |
 
-GitHub Actions ejecuta las pruebas en cada push.
+GitHub Actions ejecuta en cada push la auditoría de dependencias (`pip-audit`) y las pruebas.
 
 ## Despliegue (Streamlit Community Cloud, gratis)
 
@@ -144,8 +145,9 @@ backend/app/
   analytics/                  métricas pandas + catálogo de herramientas para el LLM
   retrieval/bm25.py           búsqueda léxica sobre fragmentos
   llm/                        cliente OpenRouter, agente, prompts, esquema y verificador
+  security.py                 controles OWASP Top 10 para LLM (inyección, secretos, integridad, límites)
 backend/tests/                pytest
 scripts/benchmark_models.py   comparación de modelos gratuitos
-data/                         los 5 insumos de la prueba
+data/                         los 5 insumos de la prueba + INTEGRIDAD.sha256
 docs/                         arquitectura, benchmark y evidencia de pruebas
 ```
