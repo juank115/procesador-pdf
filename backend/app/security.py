@@ -19,7 +19,7 @@ from pathlib import Path
 # ------------------------------------------------------------------------------ normalización (LLM01)
 
 # Caracteres invisibles o de control que se usan para esconder instrucciones a un detector por patrones
-_INVISIBLE = re.compile("[​-‏‪-‮⁠-⁤﻿­]")
+_INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad]")
 # Homoglifos frecuentes (cirílico y griego que se ven como letras latinas)
 _HOMOGLYPHS = str.maketrans({"а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i",
                              "ј": "j", "ѕ": "s", "ԁ": "d", "Α": "a", "Β": "b", "Ε": "e", "Ι": "i", "Κ": "k",
